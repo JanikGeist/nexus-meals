@@ -6,7 +6,8 @@
  *   npm run curate                      # review them one key at a time
  *   npm run curate -- --export          # write seed/ingredients.bls.json
  *
- * Other options: --list [N] (next N undecided candidates), --stats,
+ * Other options: --accept-suggested (accept every open suggestion and
+ * export), --list [N] (next N undecided candidates), --stats,
  * --draft <csv>, --state <json>. Decisions are saved after every key in the
  * state file (seed/curation.json), so a session can stop and resume anytime.
  */
@@ -157,6 +158,19 @@ if (args.includes("--list")) {
     );
   }
   process.exit(0);
+}
+
+if (args.includes("--accept-suggested")) {
+  let n = 0;
+  for (const d of Object.values(state.decisions)) {
+    if (d.status === "suggested") {
+      d.status = "accepted";
+      n++;
+    }
+  }
+  save();
+  console.log(`Accepted ${n} suggestions.`);
+  process.exit(exportFile() ? 0 : 1);
 }
 
 if (args.includes("--export")) process.exit(exportFile() ? 0 : 1);
