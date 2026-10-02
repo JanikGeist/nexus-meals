@@ -50,14 +50,22 @@ describe("PlanShoppingService", () => {
   });
 
   describe("candidates", () => {
-    it("sums planned portions per recipe, notes what was added and counts one-offs", async () => {
+    it("sums planned portions per recipe, notes what was added and groups one-offs by name", async () => {
       prisma.planEntry.findMany.mockResolvedValue([
-        { id: E1, day: 1, portions: 1, addedToShoppingAt: null, recipe: soup },
+        {
+          id: E1,
+          day: 1,
+          portions: 1,
+          addedToShoppingAt: null,
+          oneOffName: null,
+          recipe: soup,
+        },
         {
           id: E2,
           day: 3,
           portions: 2,
           addedToShoppingAt: new Date(),
+          oneOffName: null,
           recipe: soup,
         },
         {
@@ -65,6 +73,23 @@ describe("PlanShoppingService", () => {
           day: 2,
           portions: null,
           addedToShoppingAt: null,
+          oneOffName: "Apple",
+          recipe: null,
+        },
+        {
+          id: "y",
+          day: 4,
+          portions: null,
+          addedToShoppingAt: new Date(),
+          oneOffName: " apple ",
+          recipe: null,
+        },
+        {
+          id: "z",
+          day: 4,
+          portions: null,
+          addedToShoppingAt: null,
+          oneOffName: "Coffee",
           recipe: null,
         },
       ] as never);
@@ -85,7 +110,22 @@ describe("PlanShoppingService", () => {
             days: "Mon, Wed",
           },
         ],
-        oneOffCount: 1,
+        oneOffs: [
+          {
+            name: "Apple",
+            count: 2,
+            entryIds: ["x", "y"],
+            alreadyAddedEntryIds: ["y"],
+            days: "Tue, Thu",
+          },
+          {
+            name: "Coffee",
+            count: 1,
+            entryIds: ["z"],
+            alreadyAddedEntryIds: [],
+            days: "Thu",
+          },
+        ],
       });
       expect(prisma.planEntry.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -256,13 +296,53 @@ describe("PlanShoppingService", () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it("refuses one-off entries", async () => {
+    it("adds one-offs as custom lines, one per name with a count", async () => {
       prisma.planEntry.findMany.mockResolvedValue([
-        { id: E1, day: 1, recipe: null },
+        { id: "x", day: 1, oneOffName: "Apple", recipe: null },
+        { id: "y", day: 3, oneOffName: "apple", recipe: null },
+        { id: "z", day: 2, oneOffName: "Coffee", recipe: null },
       ] as never);
-      await expect(
-        service.addFromPlan(OWNER, { entryIds: [E1], portions: [] }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      const r = await service.addFromPlan(OWNER, {
+        entryIds: ["x", "y", "z"],
+        portions: [],
+      });
+      expect(r).toEqual({ linesAdded: 2, linesMerged: 0 });
+      expect(
+        prisma.shoppingLine.create.mock.calls.map(
+          (c) => (c[0] as { data: unknown }).data,
+        ),
+      ).toEqual([
+        {
+          listId: LIST,
+          text: "Apple (2×)",
+          sources: {
+            create: { kind: "PLAN", recipeTitle: "Apple", days: "Mon, Wed" },
+          },
+        },
+        {
+          listId: LIST,
+          text: "Coffee",
+          sources: {
+            create: { kind: "PLAN", recipeTitle: "Coffee", days: "Tue" },
+          },
+        },
+      ]);
+      expect(prisma.planEntry.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ["x", "y", "z"] } },
+        data: { addedToShoppingAt: expect.any(Date) },
+      });
+    });
+
+    it("adds recipes and one-offs together", async () => {
+      prisma.planEntry.findMany.mockResolvedValue([
+        { id: E1, day: 1, oneOffName: null, recipe: soup },
+        { id: "x", day: 1, oneOffName: "Apple", recipe: null },
+      ] as never);
+      const r = await service.addFromPlan(OWNER, {
+        entryIds: [E1, "x"],
+        portions: [{ recipeId: SOUP, portions: 2 }],
+      });
+      expect(r).toEqual({ linesAdded: 4, linesMerged: 0 });
     });
   });
 });

@@ -77,11 +77,11 @@ export class ShoppingController {
   @HttpCode(200)
   @ApiOperation({
     summary:
-      "Add planned recipes with the chosen portions to the list; marks the entries as added",
+      "Add planned recipes (chosen portions) and one-offs (custom items) to the list; marks the entries as added",
   })
   @ApiOkResponse({ type: AddFromPlanResult })
   @ApiNotFoundResponse({ description: "An entry is not the caller's" })
-  @ApiBadRequestResponse({ description: "One-offs, or portions don't match" })
+  @ApiBadRequestResponse({ description: "Portions don't match the recipes" })
   addFromPlan(
     @CurrentIdentity() identity: Identity,
     @Body() dto: AddFromPlanDto,

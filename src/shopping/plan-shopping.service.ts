@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { isValidIsoWeek } from "../common/iso-week";
+import { cleanName, normalizeName } from "../ingredients/ingredient-names";
 import { isDeadlock } from "../common/prisma-errors";
 import { PrismaService } from "../prisma/prisma.service";
 import { isUnitCode } from "../units/units";
@@ -14,6 +15,7 @@ import type {
   PlanCandidates,
   PlanCandidatesQueryDto,
 } from "./dto/plan-shopping.dto";
+import { ITEM_TEXT_MAX_LENGTH } from "./dto/shopping.dto";
 import { addContribution, ensureList, loadLineStates, lockList } from "./store";
 
 type Tx = Prisma.TransactionClient;
@@ -33,7 +35,8 @@ export function dayLabels(days: number[]): string {
  * Turns planned meals into shopping list lines on demand: the recipes in
  * the chosen days with their planned portions (candidates), then the chosen
  * portions per recipe, scaled from the recipe's base portions and merged into
- * the list (merge.ts). The entries are marked as added either way.
+ * the list (merge.ts). One-offs become custom lines, one per name with a
+ * count. The entries are marked as added either way.
  */
 @Injectable()
 export class PlanShoppingService {
@@ -65,6 +68,7 @@ export class PlanShoppingService {
         day: true,
         portions: true,
         addedToShoppingAt: true,
+        oneOffName: true,
         recipe: { select: { id: true, title: true, basePortions: true } },
       },
     });
@@ -72,10 +76,27 @@ export class PlanShoppingService {
       string,
       PlanCandidates["recipes"][number] & { dayList: number[] }
     >();
-    let oneOffCount = 0;
+    const byName = new Map<
+      string,
+      PlanCandidates["oneOffs"][number] & { dayList: number[] }
+    >();
     for (const e of entries) {
       if (!e.recipe) {
-        oneOffCount++;
+        const name = cleanName(e.oneOffName ?? "");
+        const key = normalizeName(name);
+        const o = byName.get(key) ?? {
+          name,
+          count: 0,
+          entryIds: [],
+          alreadyAddedEntryIds: [],
+          days: "",
+          dayList: [],
+        };
+        o.count++;
+        o.entryIds.push(e.id);
+        if (e.addedToShoppingAt) o.alreadyAddedEntryIds.push(e.id);
+        o.dayList.push(e.day);
+        byName.set(key, o);
         continue;
       }
       const c = byRecipe.get(e.recipe.id) ?? {
@@ -97,7 +118,10 @@ export class PlanShoppingService {
     const recipes = [...byRecipe.values()]
       .map(({ dayList, ...c }) => ({ ...c, days: dayLabels(dayList) }))
       .sort((a, b) => a.title.localeCompare(b.title));
-    return { recipes, oneOffCount };
+    const oneOffs = [...byName.values()]
+      .map(({ dayList, ...o }) => ({ ...o, days: dayLabels(dayList) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return { recipes, oneOffs };
   }
 
   async addFromPlan(
@@ -109,9 +133,13 @@ export class PlanShoppingService {
         id: { in: dto.entryIds },
         weekSlot: { week: { ownerUserId } },
       },
+      // Day order, like the candidates: a one-off group takes the name of
+      // its first planned entry in both places.
+      orderBy: [{ day: "asc" }, { position: "asc" }],
       select: {
         id: true,
         day: true,
+        oneOffName: true,
         recipe: {
           select: {
             id: true,
@@ -129,14 +157,25 @@ export class PlanShoppingService {
     if (entries.length !== dto.entryIds.length) {
       throw new NotFoundException("Plan entry not found");
     }
-    if (entries.some((e) => !e.recipe)) {
-      throw new BadRequestException("One-off items have no ingredients");
-    }
     const portions = new Map(dto.portions.map((p) => [p.recipeId, p.portions]));
     if (portions.size !== dto.portions.length) {
       throw new BadRequestException("Each recipe may appear once in portions");
     }
-    const recipes = new Map(entries.map((e) => [e.recipe!.id, e.recipe!]));
+    const recipes = new Map(
+      entries.flatMap((e) =>
+        e.recipe ? [[e.recipe.id, e.recipe] as const] : [],
+      ),
+    );
+    // One-offs with the same name become one custom line ("Apple (2×)").
+    const oneOffs = new Map<string, { name: string; days: number[] }>();
+    for (const e of entries) {
+      if (e.recipe) continue;
+      const name = cleanName(e.oneOffName ?? "");
+      const key = normalizeName(name);
+      const o = oneOffs.get(key) ?? { name, days: [] };
+      o.days.push(e.day);
+      oneOffs.set(key, o);
+    }
     for (const id of recipes.keys()) {
       if (!portions.has(id)) {
         throw new BadRequestException(`No portions for recipe ${id}`);
@@ -158,7 +197,7 @@ export class PlanShoppingService {
         const count = portions.get(recipe.id)!;
         if (count === 0) continue;
         const days = dayLabels(
-          entries.filter((e) => e.recipe!.id === recipe.id).map((e) => e.day),
+          entries.filter((e) => e.recipe?.id === recipe.id).map((e) => e.day),
         );
         const factor = new Prisma.Decimal(count).div(recipe.basePortions);
         for (const line of recipe.lines) {
@@ -186,6 +225,26 @@ export class PlanShoppingService {
           if (result.created) linesAdded++;
           else linesMerged++;
         }
+      }
+      for (const o of oneOffs.values()) {
+        const text = (
+          o.days.length > 1 ? `${o.name} (${o.days.length}×)` : o.name
+        ).slice(0, ITEM_TEXT_MAX_LENGTH);
+        // Free text never merges: adding again gives another line.
+        await tx.shoppingLine.create({
+          data: {
+            listId,
+            text,
+            sources: {
+              create: {
+                kind: "PLAN",
+                recipeTitle: o.name.slice(0, 200),
+                days: dayLabels(o.days),
+              },
+            },
+          },
+        });
+        linesAdded++;
       }
       await tx.planEntry.updateMany({
         where: { id: { in: dto.entryIds } },

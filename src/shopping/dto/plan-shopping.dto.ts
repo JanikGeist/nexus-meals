@@ -51,7 +51,7 @@ export class RecipePortionsDto {
 
 /** Body of POST /shopping/add-from-plan. */
 export class AddFromPlanDto {
-  /** The recipe entries to add; every recipe among them needs portions. */
+  /** Recipe and one-off entries to add; every recipe among them needs portions. */
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(200)
@@ -82,10 +82,20 @@ export class PlanCandidate {
   days!: string;
 }
 
+export class PlanOneOffCandidate {
+  /** The one-off's name (as first planned). */
+  name!: string;
+  /** How often it is planned in the selected days. */
+  count!: number;
+  entryIds!: string[];
+  alreadyAddedEntryIds!: string[];
+  days!: string;
+}
+
 export class PlanCandidates {
   recipes!: PlanCandidate[];
-  /** One-off items in the selected days; they have no ingredients. */
-  oneOffCount!: number;
+  /** One-offs in the selected days, grouped by name; added as custom items. */
+  oneOffs!: PlanOneOffCandidate[];
 }
 
 export class AddFromPlanResult {
