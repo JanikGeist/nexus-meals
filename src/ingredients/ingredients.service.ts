@@ -88,9 +88,9 @@ export class IngredientsService {
         name: displayName(ingredient),
         rank: [
           ingredient.ownerUserId === null ? 0 : 1,
-          ingredient.names.some((n) => foldName(n.name).startsWith(folded))
-            ? 0
-            : 1,
+          Math.min(
+            ...ingredient.names.map((n) => matchQuality(n.name, folded)),
+          ),
         ],
       }))
       .sort(
@@ -248,6 +248,21 @@ export class IngredientsService {
     if (!ingredient) throw new NotFoundException("Ingredient not found");
     return ingredient;
   }
+}
+
+/**
+ * How well a name matches the folded query: 0 exact ("Butter" for "butter"),
+ * 1 starts with it, 2 a word starts with it ("Paprika rot" for "rot"), 3 it
+ * only appears inside ("Rinderhackfleisch" for "hack"). Without this, exact
+ * hits lost to other prefix matches sorted A–Z by their English name.
+ */
+export function matchQuality(name: string, folded: string): number {
+  if (!folded) return 0;
+  const n = foldName(name);
+  if (n === folded) return 0;
+  if (n.startsWith(folded)) return 1;
+  if (n.split(/[\s/,(-]+/).some((w) => w.startsWith(folded))) return 2;
+  return 3;
 }
 
 function scopeWhere(

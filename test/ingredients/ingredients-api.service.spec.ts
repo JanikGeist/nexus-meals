@@ -7,7 +7,10 @@ import { Prisma } from "@prisma/client";
 import { mockDeep, type DeepMockProxy } from "jest-mock-extended";
 import type { PrismaService } from "../../src/prisma/prisma.service";
 import { AdminIngredientsService } from "../../src/ingredients/admin-ingredients.service";
-import { IngredientsService } from "../../src/ingredients/ingredients.service";
+import {
+  IngredientsService,
+  matchQuality,
+} from "../../src/ingredients/ingredients.service";
 
 const USER = "11111111-1111-1111-1111-111111111111";
 const P2002 = new Prisma.PrismaClientKnownRequestError("dup", {
@@ -78,6 +81,43 @@ describe("IngredientsService (API)", () => {
         defaultUnit: null,
       });
     });
+
+    it.each([
+      [
+        "butter",
+        [
+          global("g1", "Butterpilz", "Brown-yellow boletus"),
+          global("g2", "Butter", "Butter"),
+          global("g3", "Buttermilch", "Buttermilk"),
+        ],
+        ["g2", "g1", "g3"],
+      ],
+      [
+        "salz",
+        [
+          global("g1", "Salzlakenkäse", "Brine cheese"),
+          global("g2", "Salz", "Salt"),
+        ],
+        ["g2", "g1"],
+      ],
+      [
+        "rot",
+        [
+          global("g1", "Paprika rot", "Red bell pepper"),
+          global("g2", "Rote Rübe", "Beetroot"),
+          global("g3", "Karotte", "Carrot"),
+        ],
+        ["g2", "g1", "g3"],
+      ],
+    ])(
+      "ranks exact, then prefix, then word start, then contains (%s)",
+      async (q, rows, expected) => {
+        prisma.ingredient.findMany.mockResolvedValue(rows as never);
+        expect((await service.search(USER, { q })).map((h) => h.id)).toEqual(
+          expected,
+        );
+      },
+    );
 
     it("treats accents and case like the database does when ranking", async () => {
       prisma.ingredient.findMany.mockResolvedValue([
@@ -284,6 +324,19 @@ describe("IngredientsService (API)", () => {
       expect(prisma.recipeIngredient.updateMany).not.toHaveBeenCalled();
       expect(prisma.ingredient.delete).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("matchQuality", () => {
+  it.each([
+    ["Butter", "butter", 0],
+    ["Müsli", "musli", 0],
+    ["Buttermilch", "butter", 1],
+    ["Paprika rot", "rot", 2],
+    ["Karotte/Möhre", "mohre", 2],
+    ["Rinderhackfleisch", "hack", 3],
+  ])("%s for %s → %i", (name, q, quality) => {
+    expect(matchQuality(name, q)).toBe(quality);
   });
 });
 
