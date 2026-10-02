@@ -310,6 +310,7 @@ function toView(recipe: RecipeRow): RecipeView {
     basePortions: recipe.basePortions,
     kcalPerPortion: recipe.kcalPerPortion,
     timeMinutes: recipe.timeMinutes,
+    imageFileId: recipe.imageFileId,
     ...imageUrls(recipe),
     ingredients: recipe.lines.map((l) => ({
       ingredientId: l.ingredientId,

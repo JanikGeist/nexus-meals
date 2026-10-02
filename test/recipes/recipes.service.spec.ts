@@ -325,6 +325,7 @@ describe("RecipesService", () => {
       expect(prisma.recipe.create.mock.calls[0]![0].data).toMatchObject({
         imageFileId: IMAGE,
       });
+      expect(view.imageFileId).toBe(IMAGE);
       expect(view.imageUrl).toBe(
         `/api/meals/recipes/${RECIPE_ID}/image?v=f1f1f1f1`,
       );

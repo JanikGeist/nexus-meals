@@ -18,6 +18,11 @@ export class RecipeView {
   basePortions!: number;
   kcalPerPortion!: number;
   timeMinutes!: number | null;
+  /**
+   * The cover's file in the owner's Files. The edit form sends it back, since
+   * PUT replaces the whole recipe and an omitted image means "no cover".
+   */
+  imageFileId!: string | null;
   /** Cover image, full size; null when there is none. */
   imageUrl!: string | null;
   /** Cover image as a small WebP thumbnail; null when there is none. */
