@@ -190,17 +190,20 @@ model PlanWeekSlot {
 // service). Deleting a recipe first turns its entries into one-offs; the
 // Restrict makes a delete that skips that step fail instead.
 model PlanEntry {
-  id         String       @id @default(uuid())
-  weekSlotId String       @map("week_slot_id")
-  day        Int // 1 = Monday … 7 = Sunday
-  position   Int
-  recipeId   String?      @map("recipe_id")
-  portions   Int?
-  oneOffName String?      @map("one_off_name") @db.VarChar(120)
-  oneOffKcal Int?         @map("one_off_kcal")
-  createdAt  DateTime     @default(now()) @map("created_at")
-  weekSlot   PlanWeekSlot @relation(fields: [weekSlotId], references: [id], onDelete: Cascade)
-  recipe     Recipe?      @relation(fields: [recipeId], references: [id], onDelete: Restrict)
+  id                String       @id @default(uuid())
+  weekSlotId        String       @map("week_slot_id")
+  day               Int // 1 = Monday … 7 = Sunday
+  position          Int
+  recipeId          String?      @map("recipe_id")
+  portions          Int?
+  oneOffName        String?      @map("one_off_name") @db.VarChar(120)
+  oneOffKcal        Int?         @map("one_off_kcal")
+  // Set when the entry went onto the shopping list (shown only in the add
+  // dialog, so nothing is added twice by accident).
+  addedToShoppingAt DateTime?    @map("added_to_shopping_at")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  weekSlot          PlanWeekSlot @relation(fields: [weekSlotId], references: [id], onDelete: Cascade)
+  recipe            Recipe?      @relation(fields: [recipeId], references: [id], onDelete: Restrict)
 
   @@index([weekSlotId, day, position])
   @@index([recipeId])
