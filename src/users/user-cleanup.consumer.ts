@@ -56,6 +56,10 @@ export class UserCleanupConsumer implements OnModuleInit {
       const weeks = await tx.planWeek.deleteMany({
         where: { ownerUserId: userId },
       });
+      // Lines and their sources cascade with the list.
+      const lists = await tx.shoppingList.deleteMany({
+        where: { ownerUserId: userId },
+      });
       const slots = await tx.mealSlotTemplate.deleteMany({
         where: { ownerUserId: userId },
       });
@@ -68,6 +72,7 @@ export class UserCleanupConsumer implements OnModuleInit {
       });
       return {
         "plan week(s)": weeks.count,
+        "shopping list(s)": lists.count,
         "meal slot(s)": slots.count,
         "recipe(s)": recipes.count,
         "private ingredient(s)": ingredients.count,

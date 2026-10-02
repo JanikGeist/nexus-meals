@@ -48,8 +48,9 @@ model Ingredient {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  names IngredientName[]
-  lines RecipeIngredient[]
+  names         IngredientName[]
+  lines         RecipeIngredient[]
+  shoppingLines ShoppingLine[]
 
   @@unique([source, sourceCode])
   @@index([ownerUserId])
@@ -204,4 +205,58 @@ model PlanEntry {
   @@index([weekSlotId, day, position])
   @@index([recipeId])
   @@map("plan_entries")
+}
+
+// The user's one continuous shopping list. The row exists so that every list
+// change can lock it (created lazily on first use).
+model ShoppingList {
+  id          String   @id @default(uuid())
+  ownerUserId String   @unique @map("owner_user_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  lines ShoppingLine[]
+
+  @@map("shopping_lists")
+}
+
+// One line: an ingredient with a quantity in one unit dimension, or free
+// text. Quantities are exact (g for MASS, ml for VOLUME, else the unit code
+// named by dimensionKey; NONE = no quantity); rounding is display-only.
+// Contributions merge into the unticked line of the same ingredient and key.
+model ShoppingLine {
+  id           String               @id @default(uuid())
+  listId       String               @map("list_id")
+  ingredientId String?              @map("ingredient_id")
+  dimensionKey String?              @map("dimension_key") @db.VarChar(8)
+  quantity     Decimal?             @db.Decimal(14, 3)
+  text         String?              @db.VarChar(120)
+  ticked       Boolean              @default(false)
+  tickedAt     DateTime?            @map("ticked_at")
+  createdAt    DateTime             @default(now()) @map("created_at")
+  list         ShoppingList         @relation(fields: [listId], references: [id], onDelete: Cascade)
+  ingredient   Ingredient?          @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  sources      ShoppingLineSource[]
+
+  @@index([listId, ticked])
+  @@index([ingredientId])
+  @@map("shopping_lines")
+}
+
+// Where a line's quantity came from: an own item or a planned recipe. A
+// snapshot (no FK to recipes), so deleting a recipe leaves it readable.
+model ShoppingLineSource {
+  id          String       @id @default(uuid())
+  lineId      String       @map("line_id")
+  kind        String       @db.VarChar(8) // PLAN | OWN
+  recipeTitle String?      @map("recipe_title") @db.VarChar(200)
+  portions    Int?
+  days        String?      @db.VarChar(40)
+  quantity    Decimal?     @db.Decimal(14, 3)
+  unit        String?      @db.VarChar(8)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  line        ShoppingLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+
+  @@index([lineId])
+  @@map("shopping_line_sources")
 }
