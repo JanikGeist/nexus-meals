@@ -127,3 +127,22 @@ model RecipeStep {
   @@index([recipeId, position])
   @@map("recipe_steps")
 }
+
+// A meal of the user's day (Breakfast, Lunch, ...) with its kcal target. The
+// templates are what a week copies on its first edit; editing them later
+// never changes an already planned week. name_normalized has a binary
+// collation (migration SQL), like ingredient names.
+model MealSlotTemplate {
+  id             String   @id @default(uuid())
+  ownerUserId    String   @map("owner_user_id")
+  name           String   @db.VarChar(40)
+  nameNormalized String   @map("name_normalized") @db.VarChar(40)
+  kcalTarget     Int      @map("kcal_target")
+  position       Int
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([ownerUserId, nameNormalized])
+  @@index([ownerUserId, position])
+  @@map("meal_slot_templates")
+}

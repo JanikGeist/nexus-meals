@@ -66,3 +66,25 @@ describe("recipes migration", () => {
     expect(recipes).toContain("`amount` DECIMAL(10, 3) NULL");
   });
 });
+
+describe("meal slot templates migration", () => {
+  const slots = readFileSync(
+    join(
+      __dirname,
+      "../../prisma/migrations/20261003000000_meal_slot_templates/migration.sql",
+    ),
+    "utf8",
+  );
+
+  it("compares normalised slot names with a binary collation", () => {
+    expect(slots).toMatch(
+      /`name_normalized` VARCHAR\(40\) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL/,
+    );
+  });
+
+  it("keeps slot names unique per user", () => {
+    expect(slots).toContain(
+      "UNIQUE INDEX `meal_slot_templates_owner_user_id_name_normalized_key`(`owner_user_id`, `name_normalized`)",
+    );
+  });
+});
