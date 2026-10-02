@@ -22,6 +22,17 @@ import {
   recipeRow,
 } from "./fixtures";
 
+const summaryRow = () => ({
+  id: RECIPE_ID,
+  title: "Onion soup",
+  kcalPerPortion: 320,
+  basePortions: 4,
+  timeMinutes: null,
+  imageFileId: null,
+  descriptionMd: null,
+  updatedAt: new Date(),
+});
+
 describe("RecipesService", () => {
   let prisma: DeepMockProxy<PrismaService>;
   let ingredients: DeepMockProxy<IngredientsService>;
@@ -194,9 +205,42 @@ describe("RecipesService", () => {
           },
         ],
       };
-      expect(prisma.recipe.count).toHaveBeenCalledWith({ where });
-      expect(prisma.recipe.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where }),
+      expect(prisma.recipe.findMany).toHaveBeenCalledWith({
+        where,
+        select: { id: true, title: true, updatedAt: true },
+      });
+    });
+
+    it("ranks title matches first, pages the ranked list and keeps that order", async () => {
+      const at = (d: number) => new Date(Date.UTC(2026, 9, d));
+      const hits = [
+        { id: "i", title: "Caprese salad", updatedAt: at(9) }, // ingredient only
+        { id: "w", title: "Fresh tomato soup", updatedAt: at(8) }, // word start
+        { id: "s", title: "Tomaten Suppe", updatedAt: at(1) }, // starts with
+        { id: "c", title: "Pomodoro pasta", updatedAt: at(7) }, // ingredient only
+      ];
+      prisma.recipe.findMany
+        .mockResolvedValueOnce(hits as never)
+        .mockImplementationOnce(((args: { where: { id: { in: string[] } } }) =>
+          Promise.resolve(
+            // The database returns the page in its own order.
+            [...args.where.id.in].reverse().map((id) => ({
+              ...summaryRow(),
+              id,
+              title: hits.find((h) => h.id === id)!.title,
+            })),
+          )) as never);
+      const page = await service.list(OWNER, {
+        q: "tomat",
+        page: 1,
+        pageSize: 3,
+      });
+      expect(page.total).toBe(4);
+      expect(page.items.map((r) => r.id)).toEqual(["s", "w", "i"]);
+      expect(prisma.recipe.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { id: { in: ["s", "w", "i"] }, ownerUserId: OWNER },
+        }),
       );
     });
   });
