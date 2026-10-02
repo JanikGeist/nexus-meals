@@ -1,11 +1,9 @@
 /**
- * How planned kcal compare with a target. Green (OK) within ±10%, UNDER below
- * 90%, OVER above 110%, EMPTY when nothing is planned. Only shown, never
- * enforced. Shared by the week totals and the suggestions.
+ * How planned kcal compare with a target: OK (green) up to the target, WARN
+ * (yellow) up to 10% over it, OVER (red) beyond, EMPTY when nothing is
+ * planned. Being under the target is fine. Only shown, never enforced.
  */
-export type BudgetStatus = "EMPTY" | "UNDER" | "OK" | "OVER";
-
-export const BAND = 0.1;
+export type BudgetStatus = "EMPTY" | "OK" | "WARN" | "OVER";
 
 export function budgetStatus(
   kcal: number,
@@ -13,9 +11,8 @@ export function budgetStatus(
   empty: boolean,
 ): BudgetStatus {
   if (empty) return "EMPTY";
-  if (target === 0) return kcal === 0 ? "OK" : "OVER";
-  // Whole-number comparison, so 90% and 110% are exactly in the band.
-  if (kcal * 10 < target * 9) return "UNDER";
-  if (kcal * 10 > target * 11) return "OVER";
-  return "OK";
+  if (kcal <= target) return "OK";
+  // Whole-number comparison, so exactly 110% is still WARN.
+  if (kcal * 10 <= target * 11) return "WARN";
+  return "OVER";
 }

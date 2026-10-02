@@ -66,23 +66,25 @@ describe("toEntryView", () => {
 describe("weekTotals", () => {
   it("sums per slot and day, per day, and for the week", () => {
     const entries = [
-      recipe("1", "b", 1, 250, 2), // Mon breakfast 500 → OK
-      recipe("2", "l", 1, 400, 1), // Mon lunch 400 of 800 → UNDER
-      recipe("3", "l", 2, 1000, 1), // Tue lunch 1,000 → OVER
+      recipe("1", "b", 1, 250, 2), // Mon breakfast 500 of 500 → OK
+      recipe("2", "l", 1, 400, 1), // Mon lunch 400 of 800 → OK
+      recipe("3", "l", 2, 1000, 1), // Tue lunch 1,000 of 800 → OVER
+      recipe("4", "b", 3, 530, 1), // Wed breakfast 530 of 500 → WARN
     ];
     const t = weekTotals(SLOTS, entries);
     expect(t.slots[0]![0]).toEqual({ kcal: 500, target: 500, status: "OK" });
-    expect(t.slots[1]![0]).toEqual({ kcal: 400, target: 800, status: "UNDER" });
+    expect(t.slots[1]![0]).toEqual({ kcal: 400, target: 800, status: "OK" });
+    expect(t.slots[0]![2]).toEqual({ kcal: 530, target: 500, status: "WARN" });
     expect(t.slots[1]![1]).toEqual({ kcal: 1000, target: 800, status: "OVER" });
     expect(t.slots[0]![1]).toEqual({ kcal: 0, target: 500, status: "EMPTY" });
-    expect(t.days[0]).toEqual({ kcal: 900, target: 1300, status: "UNDER" });
-    expect(t.days[1]).toEqual({ kcal: 1000, target: 1300, status: "UNDER" });
+    expect(t.days[0]).toEqual({ kcal: 900, target: 1300, status: "OK" });
+    expect(t.days[1]).toEqual({ kcal: 1000, target: 1300, status: "OK" });
     expect(t.days[6]).toEqual({ kcal: 0, target: 1300, status: "EMPTY" });
     expect(t.week).toEqual({
-      kcal: 1900,
+      kcal: 2430,
       target: 9100,
-      status: "UNDER",
-      avgPerDay: 271,
+      status: "OK",
+      avgPerDay: 347,
     });
   });
 
