@@ -1,0 +1,13 @@
+import { Module } from "@nestjs/common";
+import { SettingsModule } from "../settings/settings.module";
+import { EntriesService } from "./entries.service";
+import { PlanController } from "./plan.controller";
+import { WeeksService } from "./weeks.service";
+
+@Module({
+  imports: [SettingsModule],
+  controllers: [PlanController],
+  providers: [WeeksService, EntriesService],
+  exports: [WeeksService],
+})
+export class PlanModule {}

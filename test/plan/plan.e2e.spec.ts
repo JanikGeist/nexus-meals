@@ -1,0 +1,118 @@
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import { Test } from "@nestjs/testing";
+import { mockDeep, type DeepMockProxy } from "jest-mock-extended";
+import request = require("supertest");
+import { AppModule } from "../../src/app.module";
+import { configureApp } from "../../src/app.setup";
+import { PrismaService } from "../../src/prisma/prisma.service";
+
+const IDENTITY = {
+  "x-auth-request-user": "sub-owner",
+  "x-auth-request-email": "u@example.com",
+  "x-auth-request-preferred-username": "u",
+  "x-auth-request-groups": "[]",
+};
+const SLOT = "11111111-1111-4111-8111-111111111111";
+const RECIPE = "33333333-3333-4333-8333-333333333333";
+
+describe("Plan HTTP (e2e)", () => {
+  let app: NestExpressApplication;
+  let prisma: DeepMockProxy<PrismaService>;
+
+  beforeAll(async () => {
+    prisma = mockDeep<PrismaService>();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    prisma.planWeek.findUnique.mockResolvedValue(null);
+    prisma.mealSlotTemplate.findMany.mockResolvedValue([]);
+  });
+
+  const http = () => request(app.getHttpServer());
+
+  it("requires the forwarded identity", async () => {
+    await http().get("/plan/weeks/2026/41").expect(401);
+  });
+
+  it("returns an unedited week", async () => {
+    const res = await http()
+      .get("/plan/weeks/2026/41")
+      .set(IDENTITY)
+      .expect(200);
+    expect(res.body).toMatchObject({
+      materialized: false,
+      weekStart: "2026-10-05",
+      slots: [],
+      entries: [],
+    });
+  });
+
+  it("is a 400 for a week that doesn't exist", async () => {
+    await http().get("/plan/weeks/2027/53").set(IDENTITY).expect(400);
+    await http().get("/plan/weeks/2026/0").set(IDENTITY).expect(400);
+  });
+
+  it("is a 404 for malformed week paths", async () => {
+    await http().get("/plan/weeks/26/1").set(IDENTITY).expect(404);
+    await http().get("/plan/weeks/2026/abc").set(IDENTITY).expect(404);
+  });
+
+  it.each([
+    ["day 0", { weekSlotId: SLOT, day: 0, recipeId: RECIPE, portions: 1 }],
+    ["day 8", { weekSlotId: SLOT, day: 8, recipeId: RECIPE, portions: 1 }],
+    ["0 portions", { weekSlotId: SLOT, day: 1, recipeId: RECIPE, portions: 0 }],
+    [
+      "21 portions",
+      { weekSlotId: SLOT, day: 1, recipeId: RECIPE, portions: 21 },
+    ],
+    [
+      "1.5 portions",
+      { weekSlotId: SLOT, day: 1, recipeId: RECIPE, portions: 1.5 },
+    ],
+    [
+      "a one-off above 10,000 kcal",
+      { weekSlotId: SLOT, day: 1, oneOffName: "A", oneOffKcal: 10001 },
+    ],
+    [
+      "an empty one-off name",
+      { weekSlotId: SLOT, day: 1, oneOffName: "  ", oneOffKcal: 1 },
+    ],
+    [
+      "a bad slot id",
+      { weekSlotId: "x", day: 1, oneOffName: "A", oneOffKcal: 1 },
+    ],
+  ])("rejects %s", async (_label, body) => {
+    await http().post("/plan/entries").set(IDENTITY).send(body).expect(400);
+  });
+
+  it("validates the clear day", async () => {
+    await http()
+      .delete("/plan/weeks/2026/41/entries?day=8")
+      .set(IDENTITY)
+      .expect(400);
+    const res = await http()
+      .delete("/plan/weeks/2026/41/entries?day=2")
+      .set(IDENTITY)
+      .expect(200);
+    expect(res.body).toEqual({ removed: 0 });
+  });
+
+  it("materializing without meals is a 409 NO_SLOTS", async () => {
+    const res = await http()
+      .put("/plan/weeks/2026/41")
+      .set(IDENTITY)
+      .expect(409);
+    expect(res.body.code).toBe("NO_SLOTS");
+  });
+});

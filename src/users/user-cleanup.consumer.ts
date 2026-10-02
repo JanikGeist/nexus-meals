@@ -46,11 +46,16 @@ export class UserCleanupConsumer implements OnModuleInit {
 
   /**
    * Idempotent: a second run finds nothing. Children before parents: each
-   * feature adds its deleteMany above the ones it references (recipes before
-   * private ingredients). Ingredient names cascade with their ingredient.
+   * feature adds its deleteMany above the ones it references (plan weeks
+   * before recipes, recipes before private ingredients). Ingredient names cascade with their ingredient.
    */
   removeUser(userId: string): Promise<RemovedCounts> {
     return this.prisma.$transaction(async (tx) => {
+      // Week slots and entries cascade with their week. Weeks go first:
+      // entries reference recipes (Restrict).
+      const weeks = await tx.planWeek.deleteMany({
+        where: { ownerUserId: userId },
+      });
       const slots = await tx.mealSlotTemplate.deleteMany({
         where: { ownerUserId: userId },
       });
@@ -62,6 +67,7 @@ export class UserCleanupConsumer implements OnModuleInit {
         where: { ownerUserId: userId },
       });
       return {
+        "plan week(s)": weeks.count,
         "meal slot(s)": slots.count,
         "recipe(s)": recipes.count,
         "private ingredient(s)": ingredients.count,

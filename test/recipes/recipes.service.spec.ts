@@ -238,9 +238,78 @@ describe("RecipesService", () => {
   describe("delete", () => {
     it("deletes an owned recipe", async () => {
       prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
+      prisma.planEntry.findMany.mockResolvedValue([] as never);
       await service.delete(OWNER, RECIPE_ID);
+      expect(prisma.planEntry.updateMany).not.toHaveBeenCalled();
       expect(prisma.recipe.delete).toHaveBeenCalledWith({
         where: { id: RECIPE_ID },
+      });
+    });
+
+    it("first turns planned entries into one-offs with the planned kcal", async () => {
+      const order: string[] = [];
+      prisma.recipe.findFirst.mockResolvedValue(
+        recipeRow({ title: "Onion soup", kcalPerPortion: 320 }) as never,
+      );
+      prisma.planEntry.findMany.mockResolvedValue([
+        { portions: 1 },
+        { portions: 3 },
+      ] as never);
+      prisma.planEntry.updateMany.mockImplementation((() => {
+        order.push("convert");
+        return Promise.resolve({ count: 1 });
+      }) as never);
+      prisma.recipe.delete.mockImplementation((() => {
+        order.push("delete");
+        return Promise.resolve({});
+      }) as never);
+      await service.delete(OWNER, RECIPE_ID);
+      expect(prisma.planEntry.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: { recipeId: RECIPE_ID, portions: 1 },
+            data: {
+              recipeId: null,
+              portions: null,
+              oneOffName: "Onion soup",
+              oneOffKcal: 320,
+            },
+          },
+        ],
+        [
+          {
+            where: { recipeId: RECIPE_ID, portions: 3 },
+            data: {
+              recipeId: null,
+              portions: null,
+              oneOffName: "Onion soup",
+              oneOffKcal: 960,
+            },
+          },
+        ],
+      ]);
+      expect(order).toEqual(["convert", "convert", "delete"]);
+    });
+
+    it("cuts a long title to the one-off name length", async () => {
+      prisma.recipe.findFirst.mockResolvedValue(
+        recipeRow({ title: "x".repeat(200) }) as never,
+      );
+      prisma.planEntry.findMany.mockResolvedValue([{ portions: 2 }] as never);
+      await service.delete(OWNER, RECIPE_ID);
+      expect(
+        prisma.planEntry.updateMany.mock.calls[0]![0].data.oneOffName,
+      ).toHaveLength(120);
+    });
+
+    it("counts the plan entries a delete would convert", async () => {
+      prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
+      prisma.planEntry.count.mockResolvedValue(4);
+      await expect(service.planUsage(OWNER, RECIPE_ID)).resolves.toEqual({
+        entries: 4,
+      });
+      expect(prisma.planEntry.count).toHaveBeenCalledWith({
+        where: { recipeId: RECIPE_ID },
       });
     });
 

@@ -90,8 +90,9 @@ model Recipe {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  lines RecipeIngredient[]
-  steps RecipeStep[]
+  lines       RecipeIngredient[]
+  steps       RecipeStep[]
+  planEntries PlanEntry[]
 
   @@index([ownerUserId, updatedAt])
   @@index([ownerUserId, title])
@@ -145,4 +146,62 @@ model MealSlotTemplate {
   @@unique([ownerUserId, nameNormalized])
   @@index([ownerUserId, position])
   @@map("meal_slot_templates")
+}
+
+// A planned ISO week (Mon–Sun). It exists only once the user edited it: on
+// the first edit it copies the slot templates into its own PlanWeekSlots, so
+// later template changes never touch it. weekStart is the Monday, for date
+// range queries (ISO years differ from calendar years around New Year).
+model PlanWeek {
+  id          String   @id @default(uuid())
+  ownerUserId String   @map("owner_user_id")
+  isoYear     Int      @map("iso_year")
+  isoWeek     Int      @map("iso_week")
+  weekStart   DateTime @map("week_start") @db.Date
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  slots PlanWeekSlot[]
+
+  @@unique([ownerUserId, isoYear, isoWeek])
+  @@unique([ownerUserId, weekStart])
+  @@map("plan_weeks")
+}
+
+// A week's own copy of a meal slot; its target applies to all 7 days.
+model PlanWeekSlot {
+  id             String      @id @default(uuid())
+  weekId         String      @map("week_id")
+  name           String      @db.VarChar(40)
+  nameNormalized String      @map("name_normalized") @db.VarChar(40)
+  kcalTarget     Int         @map("kcal_target")
+  position       Int
+  week           PlanWeek    @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  entries        PlanEntry[]
+
+  @@unique([weekId, nameNormalized])
+  @@index([weekId, position])
+  @@map("plan_week_slots")
+}
+
+// One thing planned in a slot on a day: a recipe with whole portions, or a
+// one-off item with its total kcal (exactly one of the two, checked in the
+// service). Deleting a recipe first turns its entries into one-offs; the
+// Restrict makes a delete that skips that step fail instead.
+model PlanEntry {
+  id         String       @id @default(uuid())
+  weekSlotId String       @map("week_slot_id")
+  day        Int // 1 = Monday … 7 = Sunday
+  position   Int
+  recipeId   String?      @map("recipe_id")
+  portions   Int?
+  oneOffName String?      @map("one_off_name") @db.VarChar(120)
+  oneOffKcal Int?         @map("one_off_kcal")
+  createdAt  DateTime     @default(now()) @map("created_at")
+  weekSlot   PlanWeekSlot @relation(fields: [weekSlotId], references: [id], onDelete: Cascade)
+  recipe     Recipe?      @relation(fields: [recipeId], references: [id], onDelete: Restrict)
+
+  @@index([weekSlotId, day, position])
+  @@index([recipeId])
+  @@map("plan_entries")
 }
