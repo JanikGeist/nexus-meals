@@ -108,6 +108,27 @@ describe("Plan HTTP (e2e)", () => {
     expect(res.body).toEqual({ removed: 0 });
   });
 
+  it("validates the suggestions query", async () => {
+    for (const q of [
+      "",
+      "?day=1",
+      "?day=0&slotPosition=0",
+      "?day=1&slotPosition=8",
+    ]) {
+      await http()
+        .get(`/plan/weeks/2026/41/suggestions${q}`)
+        .set(IDENTITY)
+        .expect(400);
+    }
+  });
+
+  it("suggests nothing without meals at that position", async () => {
+    await http()
+      .get("/plan/weeks/2026/41/suggestions?day=1&slotPosition=0")
+      .set(IDENTITY)
+      .expect(400);
+  });
+
   it("materializing without meals is a 409 NO_SLOTS", async () => {
     const res = await http()
       .put("/plan/weeks/2026/41")
