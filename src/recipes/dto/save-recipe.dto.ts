@@ -5,6 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -47,6 +48,14 @@ export class SaveRecipeDto {
   @Min(0)
   @Max(5_000)
   kcalPerPortion!: number;
+
+  /**
+   * Cover image: the id of an image in the caller's Files (uploaded there by
+   * the browser). Omitted or null removes the cover; the file itself stays.
+   */
+  @IsOptional()
+  @IsUUID()
+  imageFileId?: string | null;
 
   /** Total time in minutes. */
   @IsOptional()

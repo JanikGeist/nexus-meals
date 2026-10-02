@@ -18,6 +18,10 @@ export class RecipeView {
   basePortions!: number;
   kcalPerPortion!: number;
   timeMinutes!: number | null;
+  /** Cover image, full size; null when there is none. */
+  imageUrl!: string | null;
+  /** Cover image as a small WebP thumbnail; null when there is none. */
+  thumbnailUrl!: string | null;
   ingredients!: RecipeLineView[];
   steps!: string[];
   createdAt!: Date;
@@ -30,6 +34,8 @@ export class RecipeSummary {
   kcalPerPortion!: number;
   basePortions!: number;
   timeMinutes!: number | null;
+  /** Cover image as a small WebP thumbnail; null when there is none. */
+  thumbnailUrl!: string | null;
   updatedAt!: Date;
 }
 

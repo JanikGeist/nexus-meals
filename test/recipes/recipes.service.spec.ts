@@ -1,6 +1,14 @@
-import { NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { mockDeep, type DeepMockProxy } from "jest-mock-extended";
+import {
+  FilesUnavailableError,
+  type FilesClient,
+} from "../../src/files/files.client";
 import type { IngredientsService } from "../../src/ingredients/ingredients.service";
 import type { PrismaService } from "../../src/prisma/prisma.service";
 import type { SaveRecipeDto } from "../../src/recipes/dto/save-recipe.dto";
@@ -17,11 +25,13 @@ import {
 describe("RecipesService", () => {
   let prisma: DeepMockProxy<PrismaService>;
   let ingredients: DeepMockProxy<IngredientsService>;
+  let files: DeepMockProxy<FilesClient>;
   let service: RecipesService;
 
   beforeEach(() => {
     prisma = mockDeep<PrismaService>();
     ingredients = mockDeep<IngredientsService>();
+    files = mockDeep<FilesClient>();
     prisma.$transaction.mockImplementation(((arg: unknown) =>
       typeof arg === "function"
         ? (arg as (tx: unknown) => unknown)(prisma)
@@ -29,6 +39,7 @@ describe("RecipesService", () => {
     service = new RecipesService(
       prisma as unknown as PrismaService,
       ingredients as unknown as IngredientsService,
+      files as unknown as FilesClient,
     );
   });
 
@@ -293,5 +304,147 @@ describe("RecipesService", () => {
     const long = copyTitle("x".repeat(200));
     expect(long).toHaveLength(200);
     expect(long.endsWith("x (copy)")).toBe(true);
+  });
+
+  describe("cover image", () => {
+    const IMAGE = "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1";
+    const withImage: SaveRecipeDto = { ...dto, imageFileId: IMAGE };
+
+    it("accepts an image from the caller's own Files and returns its URLs", async () => {
+      files.describe.mockResolvedValue({
+        ownerUserId: OWNER,
+        contentType: "image/jpeg",
+      });
+      prisma.recipe.create.mockResolvedValue(
+        recipeRow({ imageFileId: IMAGE }) as never,
+      );
+
+      const view = await service.create(OWNER, withImage);
+
+      expect(files.describe).toHaveBeenCalledWith(IMAGE);
+      expect(prisma.recipe.create.mock.calls[0]![0].data).toMatchObject({
+        imageFileId: IMAGE,
+      });
+      expect(view.imageUrl).toBe(
+        `/api/meals/recipes/${RECIPE_ID}/image?v=f1f1f1f1`,
+      );
+      expect(view.thumbnailUrl).toBe(
+        `/api/meals/recipes/${RECIPE_ID}/image?size=thumb&v=f1f1f1f1`,
+      );
+    });
+
+    it.each([
+      ["missing", null],
+      ["someone else's", { ownerUserId: OTHER, contentType: "image/png" }],
+      ["not an image", { ownerUserId: OWNER, contentType: "application/pdf" }],
+      [
+        "an unsupported image type",
+        { ownerUserId: OWNER, contentType: "image/heic" },
+      ],
+    ])(
+      "rejects a %s file with 400 and writes nothing",
+      async (_case, description) => {
+        files.describe.mockResolvedValue(description as never);
+        await expect(service.create(OWNER, withImage)).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(prisma.recipe.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it("answers 503 when nexus-files is unreachable", async () => {
+      files.describe.mockRejectedValue(new FilesUnavailableError("down"));
+      await expect(service.create(OWNER, withImage)).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+    });
+
+    it("re-checks only a changed image on replace, and clears it when omitted", async () => {
+      prisma.recipe.findFirst.mockResolvedValue(
+        recipeRow({ imageFileId: IMAGE }) as never,
+      );
+      prisma.recipe.update.mockResolvedValue(recipeRow() as never);
+
+      await service.replace(OWNER, RECIPE_ID, withImage);
+      expect(files.describe).not.toHaveBeenCalled();
+
+      await service.replace(OWNER, RECIPE_ID, dto);
+      expect(prisma.recipe.update.mock.calls[1]![0].data).toMatchObject({
+        imageFileId: null,
+      });
+
+      files.describe.mockResolvedValue({
+        ownerUserId: OWNER,
+        contentType: "image/webp",
+      });
+      await service.replace(OWNER, RECIPE_ID, {
+        ...dto,
+        imageFileId: "a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2",
+      });
+      expect(files.describe).toHaveBeenCalledTimes(1);
+    });
+
+    it("lists thumbnails without exposing the file id", async () => {
+      prisma.recipe.count.mockResolvedValue(1 as never);
+      prisma.recipe.findMany.mockResolvedValue([
+        {
+          id: RECIPE_ID,
+          title: "Soup",
+          kcalPerPortion: 1,
+          basePortions: 1,
+          timeMinutes: null,
+          imageFileId: IMAGE,
+          updatedAt: new Date(),
+        },
+      ] as never);
+      const page = await service.list(OWNER, {});
+      expect(page.items[0]).toMatchObject({
+        thumbnailUrl: `/api/meals/recipes/${RECIPE_ID}/image?size=thumb&v=f1f1f1f1`,
+      });
+      expect(page.items[0]).not.toHaveProperty("imageFileId");
+    });
+
+    it("lets a duplicate share the image", async () => {
+      prisma.recipe.findFirst.mockResolvedValue(
+        recipeRow({ imageFileId: IMAGE }) as never,
+      );
+      prisma.recipe.create.mockResolvedValue(recipeRow() as never);
+      await service.duplicate(OWNER, RECIPE_ID);
+      expect(prisma.recipe.create.mock.calls[0]![0].data).toMatchObject({
+        imageFileId: IMAGE,
+      });
+    });
+
+    it("streams the image in the requested size", async () => {
+      const stream = {
+        body: {} as never,
+        contentType: "image/webp",
+        contentLength: 10,
+      };
+      prisma.recipe.findFirst.mockResolvedValue({
+        imageFileId: IMAGE,
+      } as never);
+      files.stream.mockResolvedValue(stream);
+      await expect(service.image(OWNER, RECIPE_ID, "thumb")).resolves.toBe(
+        stream,
+      );
+      expect(files.stream).toHaveBeenCalledWith(IMAGE, "thumb");
+      expect(prisma.recipe.findFirst).toHaveBeenCalledWith({
+        where: { id: RECIPE_ID, ownerUserId: OWNER },
+        select: { imageFileId: true },
+      });
+    });
+
+    it.each([
+      ["another user's recipe", null, undefined],
+      ["a recipe without image", { imageFileId: null }, undefined],
+      ["an image deleted in Files", { imageFileId: IMAGE }, null],
+    ])("is a 404 for %s", async (_case, row, stream) => {
+      prisma.recipe.findFirst.mockResolvedValue(row as never);
+      files.stream.mockResolvedValue(stream as never);
+      await expect(service.image(OWNER, RECIPE_ID, "full")).rejects.toThrow(
+        NotFoundException,
+      );
+    });
   });
 });

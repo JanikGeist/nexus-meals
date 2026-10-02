@@ -4,6 +4,8 @@ import { mockDeep, type DeepMockProxy } from "jest-mock-extended";
 import request = require("supertest");
 import { AppModule } from "../../src/app.module";
 import { configureApp } from "../../src/app.setup";
+import { Readable } from "stream";
+import { FilesClient } from "../../src/files/files.client";
 import { PrismaService } from "../../src/prisma/prisma.service";
 import { MY_STOCK, ONION, OWNER, RECIPE_ID, recipeRow } from "./fixtures";
 
@@ -25,12 +27,16 @@ const VALID = {
 describe("Recipes HTTP (e2e)", () => {
   let app: NestExpressApplication;
   let prisma: DeepMockProxy<PrismaService>;
+  let files: DeepMockProxy<FilesClient>;
 
   beforeAll(async () => {
     prisma = mockDeep<PrismaService>();
+    files = mockDeep<FilesClient>();
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
       .useValue(prisma)
+      .overrideProvider(FilesClient)
+      .useValue(files)
       .compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
@@ -219,5 +225,57 @@ describe("Recipes HTTP (e2e)", () => {
         "/recipes/{id}/duplicate",
       ]),
     );
+  });
+
+  describe("cover image route", () => {
+    const IMAGE = "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1";
+
+    it("streams the thumbnail with type, length and private caching", async () => {
+      prisma.recipe.findFirst.mockResolvedValue({
+        imageFileId: IMAGE,
+      } as never);
+      files.stream.mockResolvedValue({
+        body: Readable.from([Buffer.from("webp!")]),
+        contentType: "image/webp",
+        contentLength: 5,
+      });
+
+      const res = await request(app.getHttpServer())
+        .get(`/recipes/${RECIPE_ID}/image?size=thumb&v=f1f1f1f1`)
+        .set(IDENTITY)
+        .expect(200);
+
+      expect(files.stream).toHaveBeenLastCalledWith(IMAGE, "thumb");
+      expect(res.headers["content-type"]).toBe("image/webp");
+      expect(res.headers["content-length"]).toBe("5");
+      expect(res.headers["cache-control"]).toBe("private, max-age=3600");
+      expect(res.headers["x-content-type-options"]).toBe("nosniff");
+      expect(Buffer.from(res.body as Buffer).toString()).toBe("webp!");
+    });
+
+    it("defaults to the full image and is 404 without one", async () => {
+      prisma.recipe.findFirst.mockResolvedValue({
+        imageFileId: IMAGE,
+      } as never);
+      files.stream.mockResolvedValue(null);
+      await request(app.getHttpServer())
+        .get(`/recipes/${RECIPE_ID}/image`)
+        .set(IDENTITY)
+        .expect(404);
+      expect(files.stream).toHaveBeenLastCalledWith(IMAGE, "full");
+      prisma.recipe.findFirst.mockResolvedValue(null);
+      await request(app.getHttpServer())
+        .get(`/recipes/${RECIPE_ID}/image`)
+        .set(IDENTITY)
+        .expect(404);
+    });
+
+    it("rejects an unknown size and a malformed imageFileId", async () => {
+      await request(app.getHttpServer())
+        .get(`/recipes/${RECIPE_ID}/image?size=huge`)
+        .set(IDENTITY)
+        .expect(400);
+      await post({ ...VALID, imageFileId: "cover.jpg" }).expect(400);
+    });
   });
 });
