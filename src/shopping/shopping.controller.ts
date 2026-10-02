@@ -63,7 +63,7 @@ export class ShoppingController {
   @Get("plan-candidates")
   @ApiOperation({
     summary:
-      "Recipes planned in the chosen days of a week, with planned portions and what was already added",
+      "Recipes and one-offs planned in the chosen days of a week, with planned portions",
   })
   @ApiOkResponse({ type: PlanCandidates })
   candidates(
@@ -77,7 +77,7 @@ export class ShoppingController {
   @HttpCode(200)
   @ApiOperation({
     summary:
-      "Add planned recipes (chosen portions) and one-offs (custom items) to the list; marks the entries as added",
+      "Add planned recipes (chosen portions) and one-offs (custom items) to the list",
   })
   @ApiOkResponse({ type: AddFromPlanResult })
   @ApiNotFoundResponse({ description: "An entry is not the caller's" })

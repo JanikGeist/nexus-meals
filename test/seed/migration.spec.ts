@@ -144,16 +144,3 @@ describe("shopping list migration", () => {
     );
   });
 });
-
-describe("plan entry added-to-shopping migration", () => {
-  it("adds a nullable timestamp", () => {
-    const sql = readFileSync(
-      join(
-        __dirname,
-        "../../prisma/migrations/20261003300000_plan_entry_added_to_shopping/migration.sql",
-      ),
-      "utf8",
-    );
-    expect(sql).toContain("ADD COLUMN `added_to_shopping_at` DATETIME(3) NULL");
-  });
-});

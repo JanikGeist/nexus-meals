@@ -50,13 +50,12 @@ describe("PlanShoppingService", () => {
   });
 
   describe("candidates", () => {
-    it("sums planned portions per recipe, notes what was added and groups one-offs by name", async () => {
+    it("sums planned portions per recipe and groups one-offs by name", async () => {
       prisma.planEntry.findMany.mockResolvedValue([
         {
           id: E1,
           day: 1,
           portions: 1,
-          addedToShoppingAt: null,
           oneOffName: null,
           recipe: soup,
         },
@@ -64,7 +63,6 @@ describe("PlanShoppingService", () => {
           id: E2,
           day: 3,
           portions: 2,
-          addedToShoppingAt: new Date(),
           oneOffName: null,
           recipe: soup,
         },
@@ -72,7 +70,6 @@ describe("PlanShoppingService", () => {
           id: "x",
           day: 2,
           portions: null,
-          addedToShoppingAt: null,
           oneOffName: "Apple",
           recipe: null,
         },
@@ -80,7 +77,6 @@ describe("PlanShoppingService", () => {
           id: "y",
           day: 4,
           portions: null,
-          addedToShoppingAt: new Date(),
           oneOffName: " apple ",
           recipe: null,
         },
@@ -88,7 +84,6 @@ describe("PlanShoppingService", () => {
           id: "z",
           day: 4,
           portions: null,
-          addedToShoppingAt: null,
           oneOffName: "Coffee",
           recipe: null,
         },
@@ -106,7 +101,6 @@ describe("PlanShoppingService", () => {
             basePortions: 2,
             plannedPortions: 3,
             entryIds: [E1, E2],
-            alreadyAddedEntryIds: [E2],
             days: "Mon, Wed",
           },
         ],
@@ -115,14 +109,12 @@ describe("PlanShoppingService", () => {
             name: "Apple",
             count: 2,
             entryIds: ["x", "y"],
-            alreadyAddedEntryIds: ["y"],
             days: "Tue, Thu",
           },
           {
             name: "Coffee",
             count: 1,
             entryIds: ["z"],
-            alreadyAddedEntryIds: [],
             days: "Thu",
           },
         ],
@@ -152,7 +144,7 @@ describe("PlanShoppingService", () => {
         ids.map((id, i) => ({ id, day: i + 1, recipe: soup })) as never,
       );
 
-    it("acceptance: soup planned once, adjusted to 2 portions → 250 g beef", async () => {
+    it("acceptance: soup planned once, adjusted to 2 portions → 250 g beef (nothing is marked)", async () => {
       entries(E1);
       const r = await service.addFromPlan(OWNER, {
         entryIds: [E1],
@@ -180,10 +172,7 @@ describe("PlanShoppingService", () => {
         },
       });
       expect(r).toEqual({ linesAdded: 3, linesMerged: 0 });
-      expect(prisma.planEntry.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: [E1] } },
-        data: { addedToShoppingAt: expect.any(Date) },
-      });
+      expect(prisma.planEntry.updateMany).not.toHaveBeenCalled();
       expect(prisma.$queryRaw).toHaveBeenCalled(); // list lock
     });
 
@@ -241,7 +230,7 @@ describe("PlanShoppingService", () => {
       expect(r).toEqual({ linesAdded: 2, linesMerged: 1 });
     });
 
-    it("0 portions adds nothing but marks the entries", async () => {
+    it("0 portions adds nothing", async () => {
       entries(E1, E2);
       const r = await service.addFromPlan(OWNER, {
         entryIds: [E1, E2],
@@ -249,10 +238,6 @@ describe("PlanShoppingService", () => {
       });
       expect(r).toEqual({ linesAdded: 0, linesMerged: 0 });
       expect(prisma.shoppingLine.create).not.toHaveBeenCalled();
-      expect(prisma.planEntry.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: [E1, E2] } },
-        data: { addedToShoppingAt: expect.any(Date) },
-      });
     });
 
     it("404s entries that aren't the caller's", async () => {
@@ -327,10 +312,6 @@ describe("PlanShoppingService", () => {
           },
         },
       ]);
-      expect(prisma.planEntry.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ["x", "y", "z"] } },
-        data: { addedToShoppingAt: expect.any(Date) },
-      });
     });
 
     it("adds recipes and one-offs together", async () => {

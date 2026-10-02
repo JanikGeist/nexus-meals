@@ -36,7 +36,7 @@ export function dayLabels(days: number[]): string {
  * the chosen days with their planned portions (candidates), then the chosen
  * portions per recipe, scaled from the recipe's base portions and merged into
  * the list (merge.ts). One-offs become custom lines, one per name with a
- * count. The entries are marked as added either way.
+ * count. Nothing remembers what was added: adding again adds again.
  */
 @Injectable()
 export class PlanShoppingService {
@@ -67,7 +67,6 @@ export class PlanShoppingService {
         id: true,
         day: true,
         portions: true,
-        addedToShoppingAt: true,
         oneOffName: true,
         recipe: { select: { id: true, title: true, basePortions: true } },
       },
@@ -88,13 +87,11 @@ export class PlanShoppingService {
           name,
           count: 0,
           entryIds: [],
-          alreadyAddedEntryIds: [],
           days: "",
           dayList: [],
         };
         o.count++;
         o.entryIds.push(e.id);
-        if (e.addedToShoppingAt) o.alreadyAddedEntryIds.push(e.id);
         o.dayList.push(e.day);
         byName.set(key, o);
         continue;
@@ -105,13 +102,11 @@ export class PlanShoppingService {
         basePortions: e.recipe.basePortions,
         plannedPortions: 0,
         entryIds: [],
-        alreadyAddedEntryIds: [],
         days: "",
         dayList: [],
       };
       c.plannedPortions += e.portions ?? 0;
       c.entryIds.push(e.id);
-      if (e.addedToShoppingAt) c.alreadyAddedEntryIds.push(e.id);
       c.dayList.push(e.day);
       byRecipe.set(e.recipe.id, c);
     }
@@ -246,10 +241,6 @@ export class PlanShoppingService {
         });
         linesAdded++;
       }
-      await tx.planEntry.updateMany({
-        where: { id: { in: dto.entryIds } },
-        data: { addedToShoppingAt: new Date() },
-      });
       return { linesAdded, linesMerged };
     });
   }

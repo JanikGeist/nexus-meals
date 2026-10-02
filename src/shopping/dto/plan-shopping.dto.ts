@@ -42,7 +42,7 @@ export class RecipePortionsDto {
   @IsUUID()
   recipeId!: string;
 
-  /** Portions to buy for; 0 adds nothing but marks the entries as added. */
+  /** Portions to buy for; 0 adds nothing. */
   @IsInt()
   @Min(0)
   @Max(MAX_SHOPPING_PORTIONS)
@@ -76,8 +76,6 @@ export class PlanCandidate {
   plannedPortions!: number;
   /** Entries of this recipe in the selected days, in day order. */
   entryIds!: string[];
-  /** Those of them already added to the shopping list. */
-  alreadyAddedEntryIds!: string[];
   /** e.g. "Mon, Wed" */
   days!: string;
 }
@@ -88,7 +86,6 @@ export class PlanOneOffCandidate {
   /** How often it is planned in the selected days. */
   count!: number;
   entryIds!: string[];
-  alreadyAddedEntryIds!: string[];
   days!: string;
 }
 
