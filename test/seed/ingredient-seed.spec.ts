@@ -14,11 +14,13 @@ const ENTRIES: SeedEntry[] = [
 ];
 
 describe("validateSeedEntries", () => {
-  it("accepts the shipped fixture", () => {
+  it("accepts the shipped catalog (~300 curated ingredients)", () => {
     const json: unknown = JSON.parse(
       readFileSync(join(__dirname, "../../seed/ingredients.bls.json"), "utf8"),
     );
-    expect(validateSeedEntries(json)).toHaveLength(20);
+    const entries = validateSeedEntries(json);
+    expect(entries.length).toBeGreaterThanOrEqual(250);
+    expect(entries.length).toBeLessThanOrEqual(400);
   });
 
   it("cleans names and keeps the default unit", () => {
