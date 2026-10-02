@@ -4,3 +4,5 @@ dist/
 .env.local
 seed/bls-draft.csv
 *.xlsx
+seed/curation.json
+seed/curation.json.tmp
