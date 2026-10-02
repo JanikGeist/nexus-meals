@@ -1,5 +1,38 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import type { Ingredient, IngredientName, Prisma } from "@prisma/client";
+import { escapeLike } from "../common/like";
+import { isUniqueViolation } from "../common/prisma-errors";
 import { PrismaService } from "../prisma/prisma.service";
+import type {
+  CreatePrivateIngredientDto,
+  IngredientScope,
+  SearchIngredientsDto,
+  UpdatePrivateIngredientDto,
+} from "./dto/ingredient.dto";
+import type {
+  IngredientHit,
+  IngredientUsage,
+  PrivateIngredientView,
+  RemovedFromRecipes,
+  UpdatedRecipes,
+} from "./dto/ingredient-response.dto";
+import {
+  PRIVATE_LOCALE,
+  displayName,
+  foldName,
+  nameRow,
+} from "./ingredient-names";
+
+export const DEFAULT_SEARCH_LIMIT = 20;
+/** Rows fetched before ranking; above the size of the curated catalog. */
+const SEARCH_CANDIDATES = 500;
+
+type WithNames = Ingredient & { names: IngredientName[] };
 
 @Injectable()
 export class IngredientsService {
@@ -28,4 +61,251 @@ export class IngredientsService {
       );
     }
   }
+
+  /**
+   * Global ingredients first, then private ones; within each, names that
+   * start with the query before names that only contain it; then A–Z.
+   */
+  async search(
+    userId: string,
+    query: SearchIngredientsDto,
+  ): Promise<IngredientHit[]> {
+    const q = query.q ?? "";
+    const candidates = await this.prisma.ingredient.findMany({
+      where: {
+        AND: [
+          scopeWhere(userId, query.scope ?? "all"),
+          q ? { names: { some: { name: { contains: escapeLike(q) } } } } : {},
+        ],
+      },
+      include: { names: true },
+      take: SEARCH_CANDIDATES,
+    });
+    const folded = foldName(q);
+    return candidates
+      .map((ingredient) => ({
+        ingredient,
+        name: displayName(ingredient),
+        rank: [
+          ingredient.ownerUserId === null ? 0 : 1,
+          ingredient.names.some((n) => foldName(n.name).startsWith(folded))
+            ? 0
+            : 1,
+        ],
+      }))
+      .sort(
+        (a, b) =>
+          a.rank[0]! - b.rank[0]! ||
+          a.rank[1]! - b.rank[1]! ||
+          a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
+      )
+      .slice(0, query.limit ?? DEFAULT_SEARCH_LIMIT)
+      .map(({ ingredient, name }) => toHit(ingredient, name));
+  }
+
+  /** A name equal to a global ingredient's is allowed; equal to another of the user's is 409. */
+  async createPrivate(
+    userId: string,
+    dto: CreatePrivateIngredientDto,
+  ): Promise<PrivateIngredientView> {
+    try {
+      const ingredient = await this.prisma.ingredient.create({
+        data: {
+          ownerUserId: userId,
+          defaultUnit: dto.defaultUnit ?? null,
+          names: { create: nameRow(userId, PRIVATE_LOCALE, dto.name) },
+        },
+        include: { names: true },
+      });
+      return toPrivateView(ingredient, 0);
+    } catch (err) {
+      throw duplicateName(err);
+    }
+  }
+
+  async updatePrivate(
+    userId: string,
+    id: string,
+    dto: UpdatePrivateIngredientDto,
+  ): Promise<PrivateIngredientView> {
+    await this.getOwnPrivate(userId, id);
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        if (dto.name !== undefined) {
+          await tx.ingredientName.update({
+            where: {
+              ingredientId_locale: { ingredientId: id, locale: PRIVATE_LOCALE },
+            },
+            data: nameRow(userId, PRIVATE_LOCALE, dto.name),
+          });
+        }
+        if (dto.defaultUnit !== undefined) {
+          await tx.ingredient.update({
+            where: { id },
+            data: { defaultUnit: dto.defaultUnit },
+          });
+        }
+      });
+    } catch (err) {
+      throw duplicateName(err);
+    }
+    const updated = await this.getOwnPrivate(userId, id);
+    const counts = await this.recipeCounts([id]);
+    return toPrivateView(updated, counts.get(id) ?? 0);
+  }
+
+  async listMine(userId: string): Promise<PrivateIngredientView[]> {
+    const mine = await this.prisma.ingredient.findMany({
+      where: { ownerUserId: userId },
+      include: { names: true },
+    });
+    const counts = await this.recipeCounts(mine.map((i) => i.id));
+    return mine
+      .map((i) => toPrivateView(i, counts.get(i.id) ?? 0))
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
+      );
+  }
+
+  /** The user's recipes that use one of their private ingredients. */
+  async usage(userId: string, id: string): Promise<IngredientUsage[]> {
+    await this.getOwnPrivate(userId, id);
+    const lines = await this.prisma.recipeIngredient.findMany({
+      where: { ingredientId: id },
+      distinct: ["recipeId"],
+      select: { recipe: { select: { id: true, title: true } } },
+    });
+    return lines
+      .map((l) => ({ recipeId: l.recipe.id, title: l.recipe.title }))
+      .sort((a, b) =>
+        a.title.localeCompare(b.title, "en", { sensitivity: "base" }),
+      );
+  }
+
+  /** Recipe lines go with it (FK cascade); the recipes stay. */
+  async deletePrivate(userId: string, id: string): Promise<RemovedFromRecipes> {
+    await this.getOwnPrivate(userId, id);
+    return this.prisma.$transaction(async (tx) => {
+      const removedFromRecipes = await countRecipes(tx, id);
+      await tx.ingredient.delete({ where: { id } });
+      return { removedFromRecipes };
+    });
+  }
+
+  /**
+   * Re-points every line of a private ingredient to a global one and deletes
+   * the private one, in one transaction. A recipe that already had the global
+   * ingredient keeps both lines. Later phases add their own references (e.g.
+   * shopping items) to this transaction.
+   */
+  async replaceWithGlobal(
+    userId: string,
+    id: string,
+    globalIngredientId: string,
+  ): Promise<UpdatedRecipes> {
+    await this.getOwnPrivate(userId, id);
+    const target = await this.prisma.ingredient.findFirst({
+      where: { id: globalIngredientId, ownerUserId: null },
+      select: { id: true },
+    });
+    if (!target) {
+      throw new BadRequestException(
+        "globalIngredientId is not a global ingredient",
+      );
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const updatedRecipes = await countRecipes(tx, id);
+      await tx.recipeIngredient.updateMany({
+        where: { ingredientId: id },
+        data: { ingredientId: globalIngredientId },
+      });
+      await tx.ingredient.delete({ where: { id } });
+      return { updatedRecipes };
+    });
+  }
+
+  /** Recipes (not lines) using each ingredient, across all owners. */
+  async recipeCounts(ingredientIds: string[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (ingredientIds.length === 0) return counts;
+    const pairs = await this.prisma.recipeIngredient.findMany({
+      where: { ingredientId: { in: ingredientIds } },
+      distinct: ["ingredientId", "recipeId"],
+      select: { ingredientId: true },
+    });
+    for (const { ingredientId } of pairs) {
+      counts.set(ingredientId, (counts.get(ingredientId) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  /** 404 for global ingredients and other users' private ones alike. */
+  private async getOwnPrivate(userId: string, id: string): Promise<WithNames> {
+    const ingredient = await this.prisma.ingredient.findFirst({
+      where: { id, ownerUserId: userId },
+      include: { names: true },
+    });
+    if (!ingredient) throw new NotFoundException("Ingredient not found");
+    return ingredient;
+  }
+}
+
+function scopeWhere(
+  userId: string,
+  scope: IngredientScope,
+): Prisma.IngredientWhereInput {
+  switch (scope) {
+    case "global":
+      return { ownerUserId: null };
+    case "private":
+      return { ownerUserId: userId };
+    default:
+      return { OR: [{ ownerUserId: null }, { ownerUserId: userId }] };
+  }
+}
+
+async function countRecipes(
+  tx: Prisma.TransactionClient,
+  ingredientId: string,
+): Promise<number> {
+  const recipes = await tx.recipeIngredient.findMany({
+    where: { ingredientId },
+    distinct: ["recipeId"],
+    select: { recipeId: true },
+  });
+  return recipes.length;
+}
+
+export function duplicateName(err: unknown): unknown {
+  return isUniqueViolation(err)
+    ? new ConflictException("An ingredient with that name already exists")
+    : err;
+}
+
+function toHit(ingredient: WithNames, name: string): IngredientHit {
+  const hit: IngredientHit = {
+    id: ingredient.id,
+    name,
+    scope: ingredient.ownerUserId === null ? "GLOBAL" : "PRIVATE",
+    defaultUnit: ingredient.defaultUnit,
+  };
+  if (ingredient.ownerUserId === null) {
+    const de = ingredient.names.find((n) => n.locale === "de");
+    const en = ingredient.names.find((n) => n.locale === "en");
+    if (de) hit.nameDe = de.name;
+    if (en) hit.nameEn = en.name;
+  }
+  return hit;
+}
+
+function toPrivateView(
+  ingredient: WithNames,
+  usageCount: number,
+): PrivateIngredientView {
+  return {
+    id: ingredient.id,
+    name: displayName(ingredient),
+    defaultUnit: ingredient.defaultUnit,
+    usageCount,
+  };
 }
