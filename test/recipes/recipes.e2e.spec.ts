@@ -1,0 +1,223 @@
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import { Test } from "@nestjs/testing";
+import { mockDeep, type DeepMockProxy } from "jest-mock-extended";
+import request = require("supertest");
+import { AppModule } from "../../src/app.module";
+import { configureApp } from "../../src/app.setup";
+import { PrismaService } from "../../src/prisma/prisma.service";
+import { MY_STOCK, ONION, OWNER, RECIPE_ID, recipeRow } from "./fixtures";
+
+const IDENTITY = {
+  "x-auth-request-user": OWNER,
+  "x-auth-request-email": "u@example.com",
+  "x-auth-request-preferred-username": "u",
+  "x-auth-request-groups": "[]",
+};
+
+const VALID = {
+  title: "Onion soup",
+  basePortions: 4,
+  kcalPerPortion: 320,
+  ingredients: [{ ingredientId: ONION, amount: "0.5", unit: "KG" }],
+  steps: ["Simmer."],
+};
+
+describe("Recipes HTTP (e2e)", () => {
+  let app: NestExpressApplication;
+  let prisma: DeepMockProxy<PrismaService>;
+
+  beforeAll(async () => {
+    prisma = mockDeep<PrismaService>();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    prisma.ingredient.findMany.mockReset();
+    prisma.recipe.create.mockReset();
+    prisma.recipe.findFirst.mockReset();
+    // Every requested ingredient is usable unless a test says otherwise.
+    prisma.ingredient.findMany.mockImplementation(((args: {
+      where: { id: { in: string[] } };
+    }) => Promise.resolve(args.where.id.in.map((id) => ({ id })))) as never);
+    prisma.recipe.create.mockResolvedValue(recipeRow() as never);
+  });
+
+  const post = (body: unknown) =>
+    request(app.getHttpServer())
+      .post("/recipes")
+      .set(IDENTITY)
+      .send(body as object);
+
+  it("requires the forwarded identity", async () => {
+    await request(app.getHttpServer()).get("/recipes").expect(401);
+  });
+
+  it("creates a valid recipe and returns amounts as strings", async () => {
+    const res = await post(VALID).expect(201);
+    expect(res.body.ingredients[0]).toMatchObject({
+      amount: "0.5",
+      unit: "KG",
+      scope: "GLOBAL",
+    });
+  });
+
+  it.each([
+    ["amount 0", { amount: 0, unit: "G" }],
+    ["a negative amount", { amount: "-1", unit: "G" }],
+    ["more than 3 decimals", { amount: "0.1234", unit: "G" }],
+    ["an amount without a unit", { amount: "250" }],
+    ["an unknown unit", { amount: "1", unit: "OUNCE" }],
+    ["a malformed ingredient id", { ingredientId: "onion" }],
+  ])("rejects a line with %s", async (_case, line) => {
+    await post({
+      ...VALID,
+      ingredients: [{ ingredientId: ONION, ...line }],
+    }).expect(400);
+    expect(prisma.recipe.create).not.toHaveBeenCalled();
+  });
+
+  it("says why an amount without a unit is rejected", async () => {
+    const res = await post({
+      ...VALID,
+      ingredients: [{ ingredientId: ONION, amount: "250" }],
+    }).expect(400);
+    expect(res.body.message).toEqual([
+      "ingredients.0.unit is required when amount is set",
+    ]);
+  });
+
+  it("accepts a unit without an amount, and a numeric amount", async () => {
+    await post({
+      ...VALID,
+      ingredients: [
+        { ingredientId: ONION, unit: "PINCH" },
+        { ingredientId: ONION, amount: 0.25, unit: "TSP" },
+      ],
+    }).expect(201);
+  });
+
+  it.each([
+    ["a blank title", { title: "   " }],
+    ["a title over 200 characters", { title: "x".repeat(201) }],
+    ["0 portions", { basePortions: 0 }],
+    ["kcal over 5000", { kcalPerPortion: 5001 }],
+    ["fractional kcal", { kcalPerPortion: 1.5 }],
+    ["negative time", { timeMinutes: -1 }],
+    ["an empty step", { steps: ["  "] }],
+    ["51 steps", { steps: Array.from({ length: 51 }, () => "Stir.") }],
+    [
+      "101 lines",
+      {
+        ingredients: Array.from({ length: 101 }, () => ({
+          ingredientId: ONION,
+        })),
+      },
+    ],
+    [
+      "a description over 20,000 characters",
+      { descriptionMd: "x".repeat(20_001) },
+    ],
+    ["an unknown field", { rating: 5 }],
+  ])("rejects %s", async (_case, patch) => {
+    await post({ ...VALID, ...patch }).expect(400);
+  });
+
+  it("saves the largest allowed recipe (no 413)", async () => {
+    await post({
+      ...VALID,
+      descriptionMd: "ü".repeat(20_000),
+      steps: Array.from({ length: 50 }, () => "ü".repeat(4_000)),
+      ingredients: Array.from({ length: 100 }, () => ({
+        ingredientId: ONION,
+        amount: "1234567.125",
+        unit: "G",
+        note: "n".repeat(200),
+      })),
+    }).expect(201);
+  });
+
+  it("rejects another user's private ingredient with 400", async () => {
+    prisma.ingredient.findMany.mockResolvedValue([{ id: ONION }] as never);
+    prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
+    const res = await request(app.getHttpServer())
+      .put(`/recipes/${RECIPE_ID}`)
+      .set(IDENTITY)
+      .send({
+        ...VALID,
+        ingredients: [{ ingredientId: ONION }, { ingredientId: MY_STOCK }],
+      })
+      .expect(400);
+    expect(res.body.message).toBe(`Unknown ingredient(s): ${MY_STOCK}`);
+  });
+
+  it("is a 404 for a recipe the caller doesn't own", async () => {
+    prisma.recipe.findFirst.mockResolvedValue(null);
+    const server = app.getHttpServer();
+    await request(server)
+      .get(`/recipes/${RECIPE_ID}`)
+      .set(IDENTITY)
+      .expect(404);
+    await request(server)
+      .put(`/recipes/${RECIPE_ID}`)
+      .set(IDENTITY)
+      .send(VALID)
+      .expect(404);
+    await request(server)
+      .delete(`/recipes/${RECIPE_ID}`)
+      .set(IDENTITY)
+      .expect(404);
+    await request(server)
+      .post(`/recipes/${RECIPE_ID}/duplicate`)
+      .set(IDENTITY)
+      .expect(404);
+  });
+
+  it("is a 404 for an id that isn't a UUID", async () => {
+    await request(app.getHttpServer())
+      .get("/recipes/not-a-uuid")
+      .set(IDENTITY)
+      .expect(404);
+    expect(prisma.recipe.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("deletes with 204", async () => {
+    prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
+    await request(app.getHttpServer())
+      .delete(`/recipes/${RECIPE_ID}`)
+      .set(IDENTITY)
+      .expect(204);
+  });
+
+  it("rejects bad list parameters", async () => {
+    const server = app.getHttpServer();
+    await request(server).get("/recipes?sort=kcal").set(IDENTITY).expect(400);
+    await request(server).get("/recipes?page=0").set(IDENTITY).expect(400);
+    await request(server)
+      .get("/recipes?pageSize=101")
+      .set(IDENTITY)
+      .expect(400);
+  });
+
+  it("documents the recipe endpoints in OpenAPI", async () => {
+    const res = await request(app.getHttpServer())
+      .get("/openapi.json")
+      .expect(200);
+    expect(Object.keys(res.body.paths)).toEqual(
+      expect.arrayContaining([
+        "/recipes",
+        "/recipes/{id}",
+        "/recipes/{id}/duplicate",
+      ]),
+    );
+  });
+});

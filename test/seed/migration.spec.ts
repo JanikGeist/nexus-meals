@@ -36,3 +36,33 @@ describe("ingredients migration", () => {
     );
   });
 });
+
+describe("recipes migration", () => {
+  const recipes = readFileSync(
+    join(
+      __dirname,
+      "../../prisma/migrations/20261002200000_recipes/migration.sql",
+    ),
+    "utf8",
+  );
+
+  it("drops a deleted ingredient's lines, not the recipe", () => {
+    expect(recipes).toMatch(
+      /FOREIGN KEY \(`ingredient_id`\) REFERENCES `ingredients`\(`id`\) ON DELETE CASCADE/,
+    );
+    expect(recipes).not.toMatch(/ALTER TABLE `recipes`/);
+  });
+
+  it("deletes lines and steps with their recipe", () => {
+    expect(recipes).toMatch(
+      /`recipe_ingredients_recipe_id_fkey` FOREIGN KEY \(`recipe_id`\) REFERENCES `recipes`\(`id`\) ON DELETE CASCADE/,
+    );
+    expect(recipes).toMatch(
+      /`recipe_steps_recipe_id_fkey` FOREIGN KEY \(`recipe_id`\) REFERENCES `recipes`\(`id`\) ON DELETE CASCADE/,
+    );
+  });
+
+  it("stores amounts as DECIMAL(10,3)", () => {
+    expect(recipes).toContain("`amount` DECIMAL(10, 3) NULL");
+  });
+});
