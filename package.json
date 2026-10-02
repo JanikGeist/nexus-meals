@@ -6,14 +6,16 @@
     "build": "nest build",
     "start": "node dist/src/main",
     "start:dev": "nest start --watch",
-    "lint": "eslint \"{src,test}/**/*.ts\" --fix",
-    "lint:check": "eslint \"{src,test}/**/*.ts\"",
-    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
+    "lint": "eslint \"{src,test,scripts}/**/*.ts\" --fix",
+    "lint:check": "eslint \"{src,test,scripts}/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"scripts/**/*.ts\"",
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
-    "prisma:migrate:dev": "prisma migrate dev"
+    "prisma:migrate:dev": "prisma migrate dev",
+    "seed:ingredients": "node dist/src/seed/seed-ingredients.js",
+    "bls:draft": "ts-node scripts/draft-bls-mapping.ts"
   },
   "dependencies": {
     "@janikgeist/nexus-authz": "0.1.0",
@@ -42,6 +44,7 @@
     "eslint": "^8.57.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.2.1",
+    "exceljs": "^4.4.0",
     "jest": "^29.7.0",
     "jest-mock-extended": "^3.0.7",
     "prettier": "^3.3.3",

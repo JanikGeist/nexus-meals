@@ -45,12 +45,17 @@ export class UserCleanupConsumer implements OnModuleInit {
   }
 
   /**
-   * Idempotent: a second run finds nothing. The service owns no user data yet;
-   * each feature adds its deleteMany here, children before parents.
+   * Idempotent: a second run finds nothing. Children before parents: each
+   * feature adds its deleteMany above the ones it references (recipes before
+   * private ingredients). Ingredient names cascade with their ingredient.
    */
   removeUser(userId: string): Promise<RemovedCounts> {
-    void userId;
-    return this.prisma.$transaction(async () => ({}));
+    return this.prisma.$transaction(async (tx) => {
+      const ingredients = await tx.ingredient.deleteMany({
+        where: { ownerUserId: userId },
+      });
+      return { "private ingredient(s)": ingredients.count };
+    });
   }
 }
 

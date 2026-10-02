@@ -8,6 +8,7 @@ import {
 import type { Prisma } from "@prisma/client";
 import { PrismaModule } from "./prisma/prisma.module";
 import { PrismaService } from "./prisma/prisma.service";
+import { IngredientsModule } from "./ingredients/ingredients.module";
 import { HealthController } from "./health/health.controller";
 import { UserCleanupConsumer } from "./users/user-cleanup.consumer";
 
@@ -30,6 +31,7 @@ import { UserCleanupConsumer } from "./users/user-cleanup.consumer";
           prismaIdempotencyStore(() => prisma.processedMessage),
       },
     }),
+    IngredientsModule,
   ],
   controllers: [HealthController],
   providers: [UserCleanupConsumer],
