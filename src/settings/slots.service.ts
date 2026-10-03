@@ -4,8 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
-import { isUniqueViolation } from "../common/prisma-errors";
+import type { Prisma } from "@prisma/client";
+import { isDeadlock, isUniqueViolation } from "../common/prisma-errors";
 import { cleanName, normalizeName } from "../ingredients/ingredient-names";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -173,16 +173,4 @@ function toList(slots: SlotView[]): SlotList {
     slots,
     dayTargetKcal: slots.reduce((sum, s) => sum + s.kcalTarget, 0),
   };
-}
-
-/** MySQL deadlock (1213) or lock wait timeout, as Prisma reports them. */
-export function isDeadlock(err: unknown): boolean {
-  if (err instanceof Prisma.PrismaClientKnownRequestError) {
-    if (err.code === "P2034") return true;
-    if (err.code === "P2010") {
-      const code = (err.meta as { code?: string } | undefined)?.code;
-      return code === "1213" || code === "1205";
-    }
-  }
-  return false;
 }

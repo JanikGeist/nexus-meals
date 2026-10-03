@@ -6,7 +6,8 @@ import {
 import { Prisma } from "@prisma/client";
 import { mockDeep, type DeepMockProxy } from "jest-mock-extended";
 import type { PrismaService } from "../../src/prisma/prisma.service";
-import { SlotsService, isDeadlock } from "../../src/settings/slots.service";
+import { isDeadlock } from "../../src/common/prisma-errors";
+import { SlotsService } from "../../src/settings/slots.service";
 
 const OWNER = "sub-owner";
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

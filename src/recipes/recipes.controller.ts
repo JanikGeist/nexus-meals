@@ -26,6 +26,7 @@ import {
   ForwardedIdentityGuard,
   type Identity,
 } from "@janikgeist/nexus-authz";
+import { PlanUsage } from "../plan/dto/week-response.dto";
 import { ImageQueryDto } from "./dto/image-query.dto";
 import { QueryRecipesDto } from "./dto/query-recipes.dto";
 import { RecipePage, RecipeView } from "./dto/recipe-response.dto";
@@ -122,11 +123,23 @@ export class RecipesController {
 
   @Delete(ID)
   @HttpCode(204)
-  @ApiOperation({ summary: "Delete a recipe" })
+  @ApiOperation({
+    summary: "Delete a recipe; its plan entries become one-off items",
+  })
   @ApiNoContentResponse()
   @ApiNotFoundResponse()
   delete(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
     return this.recipes.delete(identity.userId, id);
+  }
+
+  @Get(`${ID}/plan-usage`)
+  @ApiOperation({
+    summary: "How many plan entries become one-offs if the recipe is deleted",
+  })
+  @ApiOkResponse({ type: PlanUsage })
+  @ApiNotFoundResponse()
+  planUsage(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
+    return this.recipes.planUsage(identity.userId, id);
   }
 
   @Post(`${ID}/duplicate`)

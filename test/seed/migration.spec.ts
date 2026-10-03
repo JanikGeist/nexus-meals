@@ -88,3 +88,34 @@ describe("meal slot templates migration", () => {
     );
   });
 });
+
+describe("week plan migration", () => {
+  const plan = readFileSync(
+    join(
+      __dirname,
+      "../../prisma/migrations/20261003100000_week_plan/migration.sql",
+    ),
+    "utf8",
+  );
+
+  it("blocks deleting a planned recipe without converting its entries", () => {
+    expect(plan).toMatch(
+      /FOREIGN KEY \(`recipe_id`\) REFERENCES `recipes`\(`id`\) ON DELETE RESTRICT/,
+    );
+  });
+
+  it("deletes slots with their week and entries with their slot", () => {
+    expect(plan).toMatch(
+      /FOREIGN KEY \(`week_id`\) REFERENCES `plan_weeks`\(`id`\) ON DELETE CASCADE/,
+    );
+    expect(plan).toMatch(
+      /FOREIGN KEY \(`week_slot_id`\) REFERENCES `plan_week_slots`\(`id`\) ON DELETE CASCADE/,
+    );
+  });
+
+  it("keeps one week per user and ISO week", () => {
+    expect(plan).toContain(
+      "UNIQUE INDEX `plan_weeks_owner_user_id_iso_year_iso_week_key`(`owner_user_id`, `iso_year`, `iso_week`)",
+    );
+  });
+});

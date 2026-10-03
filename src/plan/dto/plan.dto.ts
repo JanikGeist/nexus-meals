@@ -1,0 +1,129 @@
+import { Transform, Type } from "class-transformer";
+import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from "class-validator";
+import { MAX_SLOTS } from "../../settings/dto/save-slot.dto";
+
+export const MAX_PORTIONS = 20;
+export const ONE_OFF_NAME_MAX_LENGTH = 120;
+export const ONE_OFF_KCAL_MAX = 10_000;
+
+const trim = ({ value }: { value: unknown }) =>
+  typeof value === "string" ? value.trim() : value;
+
+/** Body of POST /plan/entries: a recipe with portions, or a one-off item. */
+export class CreateEntryDto {
+  @IsUUID()
+  weekSlotId!: string;
+
+  /** 1 = Monday … 7 = Sunday. */
+  @IsInt()
+  @Min(1)
+  @Max(7)
+  day!: number;
+
+  @IsOptional()
+  @IsUUID()
+  recipeId?: string;
+
+  /** Whole portions of the recipe. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PORTIONS)
+  portions?: number;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(ONE_OFF_NAME_MAX_LENGTH)
+  oneOffName?: string;
+
+  /** Total kcal of the one-off item. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(ONE_OFF_KCAL_MAX)
+  oneOffKcal?: number;
+}
+
+/**
+ * Body of PATCH /plan/entries/:id. portions only for recipe entries, the
+ * oneOff fields only for one-offs. weekSlotId/day/position move the entry
+ * within its week; position is 0-based in the target cell (clamped).
+ */
+export class UpdateEntryDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PORTIONS)
+  portions?: number;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(ONE_OFF_NAME_MAX_LENGTH)
+  oneOffName?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(ONE_OFF_KCAL_MAX)
+  oneOffKcal?: number;
+
+  @IsOptional()
+  @IsUUID()
+  weekSlotId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(7)
+  day?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  position?: number;
+}
+
+export class ClearEntriesQueryDto {
+  /** Only this day (1 = Monday … 7 = Sunday); without it the whole week. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(7)
+  day?: number;
+}
+
+export class DeleteWeekSlotQueryDto {
+  /** Also delete the slot's entries; without it a slot with entries is a 409. */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === "true" ? true : value === "false" ? false : value,
+  )
+  @IsBoolean()
+  force?: boolean;
+}
+
+export class ReorderWeekSlotsDto {
+  @IsArray()
+  @ArrayMaxSize(MAX_SLOTS)
+  @ArrayUnique()
+  @IsUUID("all", { each: true })
+  ids!: string[];
+}

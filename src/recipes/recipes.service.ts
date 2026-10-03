@@ -16,6 +16,8 @@ import {
 } from "../files/files.client";
 import { displayName } from "../ingredients/ingredient-names";
 import { IngredientsService } from "../ingredients/ingredients.service";
+import { ONE_OFF_NAME_MAX_LENGTH } from "../plan/dto/plan.dto";
+import type { PlanUsage } from "../plan/dto/week-response.dto";
 import { PrismaService } from "../prisma/prisma.service";
 import type { QueryRecipesDto } from "./dto/query-recipes.dto";
 import type {
@@ -149,9 +151,39 @@ export class RecipesService {
     return toView(recipe);
   }
 
+  /**
+   * Plan entries of the recipe become one-off items first (name = title,
+   * kcal as planned), so the plan's totals stay as they were.
+   */
   async delete(ownerUserId: string, id: string): Promise<void> {
+    const recipe = await this.getOwned(ownerUserId, id);
+    await this.prisma.$transaction(async (tx) => {
+      const planned = await tx.planEntry.findMany({
+        where: { recipeId: id },
+        distinct: ["portions"],
+        select: { portions: true },
+      });
+      for (const { portions } of planned) {
+        await tx.planEntry.updateMany({
+          where: { recipeId: id, portions },
+          data: {
+            recipeId: null,
+            portions: null,
+            oneOffName: recipe.title.slice(0, ONE_OFF_NAME_MAX_LENGTH),
+            oneOffKcal: recipe.kcalPerPortion * (portions ?? 1),
+          },
+        });
+      }
+      await tx.recipe.delete({ where: { id } });
+    });
+  }
+
+  /** How many plan entries a delete would turn into one-offs. */
+  async planUsage(ownerUserId: string, id: string): Promise<PlanUsage> {
     await this.getOwned(ownerUserId, id);
-    await this.prisma.recipe.delete({ where: { id } });
+    return {
+      entries: await this.prisma.planEntry.count({ where: { recipeId: id } }),
+    };
   }
 
   async duplicate(ownerUserId: string, id: string): Promise<RecipeView> {
