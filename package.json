@@ -15,7 +15,8 @@
     "prisma:migrate": "prisma migrate deploy",
     "prisma:migrate:dev": "prisma migrate dev",
     "seed:ingredients": "node dist/src/seed/seed-ingredients.js",
-    "bls:draft": "ts-node scripts/draft-bls-mapping.ts"
+    "bls:draft": "ts-node scripts/draft-bls-mapping.ts",
+    "curate": "ts-node scripts/curate-ingredients.ts"
   },
   "dependencies": {
     "@janikgeist/nexus-authz": "0.1.0",
