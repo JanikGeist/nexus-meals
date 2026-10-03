@@ -41,7 +41,9 @@ import {
   WeekSlotView,
   WeekView,
 } from "./dto/week-response.dto";
+import { SuggestionList, SuggestionsQueryDto } from "./dto/suggestions.dto";
 import { EntriesService } from "./entries.service";
+import { SuggestionsService } from "./suggestions.service";
 import { WeeksService } from "./weeks.service";
 
 const UUID =
@@ -55,6 +57,7 @@ export class PlanController {
   constructor(
     private readonly weeks: WeeksService,
     private readonly entries: EntriesService,
+    private readonly suggestions: SuggestionsService,
   ) {}
 
   @Get(WEEK)
@@ -84,6 +87,24 @@ export class PlanController {
     @Param("isoWeek", ParseIntPipe) isoWeek: number,
   ) {
     return this.weeks.materialize(identity.userId, isoYear, isoWeek);
+  }
+
+  @Get(`${WEEK}/suggestions`)
+  @ApiOperation({
+    summary:
+      "Recipes ranked by how well 1-3 portions fit what a meal on a day can still take",
+  })
+  @ApiOkResponse({ type: SuggestionList })
+  @ApiBadRequestResponse({
+    description: "Bad day, or no meal at that position",
+  })
+  suggest(
+    @CurrentIdentity() identity: Identity,
+    @Param("isoYear", ParseIntPipe) isoYear: number,
+    @Param("isoWeek", ParseIntPipe) isoWeek: number,
+    @Query() query: SuggestionsQueryDto,
+  ) {
+    return this.suggestions.suggest(identity.userId, isoYear, isoWeek, query);
   }
 
   @Post(`${WEEK}/slots`)
