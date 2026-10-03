@@ -28,6 +28,24 @@ export function normalizeName(name: string): string {
 }
 
 /**
+ * Folds a name the way the default MySQL collation compares it (case- and
+ * accent-insensitive), for ranking search hits in code.
+ */
+export function foldName(name: string): string {
+  return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+/** The row to store for one name of an ingredient. */
+export function nameRow(scopeKey: string, locale: string, name: string) {
+  return {
+    scopeKey,
+    locale,
+    name: cleanName(name),
+    nameNormalized: normalizeName(name),
+  };
+}
+
+/**
  * The name to show: the requested locale, then English, then German, then a
  * private ingredient's single name, then whatever there is.
  */
