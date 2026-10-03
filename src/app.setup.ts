@@ -1,0 +1,36 @@
+import { ValidationPipe } from "@nestjs/common";
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+
+/** Request bodies above this are rejected with 413. Recipes with long descriptions and many lines outgrow Express' 100 kB default. */
+export const JSON_BODY_LIMIT = "1mb";
+
+/**
+ * Everything main.ts sets up on the app besides listening, so the e2e tests
+ * run against the same pipeline as production.
+ */
+export function configureApp(app: NestExpressApplication): void {
+  // Registered before init, so Nest skips its own default JSON parser.
+  app.useBodyParser("json", { limit: JSON_BODY_LIMIT });
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    }),
+  );
+
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle("nexus-meals API")
+    .setDescription(
+      "Meals — recipes, ingredient catalog, weekly meal plan and shopping list",
+    )
+    .setVersion("1.0")
+    .addServer("/api/meals")
+    .build();
+  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup("docs", app, document, {
+    jsonDocumentUrl: "openapi.json",
+  });
+}
