@@ -40,13 +40,19 @@ describe("UserCleanupConsumer", () => {
     ]);
   });
 
-  it("handles a deletion in one transaction (nothing owned yet)", async () => {
+  it("deletes the user's private ingredients", async () => {
+    prisma.ingredient.deleteMany.mockResolvedValue({ count: 2 });
     await definition.handle({
       data: { userId: "sub-1" },
     } as ReceivedMessage<UserDeleted>);
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    await expect(consumer.removeUser("sub-1")).resolves.toEqual({});
+    expect(prisma.ingredient.deleteMany).toHaveBeenCalledWith({
+      where: { ownerUserId: "sub-1" },
+    });
+    await expect(consumer.removeUser("sub-1")).resolves.toEqual({
+      "private ingredient(s)": 2,
+    });
   });
 
   it("validates the payload through toUserDeleted", () => {

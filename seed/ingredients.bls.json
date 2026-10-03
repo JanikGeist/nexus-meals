@@ -1,0 +1,22 @@
+[
+  { "blsCode": "G480100", "de": "Zwiebel", "en": "Onion", "defaultUnit": "PIECE" },
+  { "blsCode": "G490100", "de": "Knoblauch", "en": "Garlic", "defaultUnit": "CLOVE" },
+  { "blsCode": "G620100", "de": "Karotte", "en": "Carrot", "defaultUnit": "PIECE" },
+  { "blsCode": "K110100", "de": "Kartoffel", "en": "Potato", "defaultUnit": "G" },
+  { "blsCode": "G561100", "de": "Tomate", "en": "Tomato", "defaultUnit": "PIECE" },
+  { "blsCode": "G543100", "de": "Paprika rot", "en": "Red bell pepper", "defaultUnit": "PIECE" },
+  { "blsCode": "F601100", "de": "Zitrone", "en": "Lemon", "defaultUnit": "PIECE" },
+  { "blsCode": "M111300", "de": "Vollmilch", "en": "Whole milk", "defaultUnit": "ML" },
+  { "blsCode": "M173800", "de": "Schlagsahne", "en": "Whipping cream", "defaultUnit": "ML" },
+  { "blsCode": "Q630000", "de": "Butter", "en": "Butter", "defaultUnit": "G" },
+  { "blsCode": "E111100", "de": "Ei", "en": "Egg", "defaultUnit": "PIECE" },
+  { "blsCode": "C214100", "de": "Weizenmehl Type 405", "en": "Wheat flour (type 405)", "defaultUnit": "G" },
+  { "blsCode": "C352000", "de": "Reis", "en": "White rice", "defaultUnit": "G" },
+  { "blsCode": "E401000", "de": "Nudeln", "en": "Pasta", "defaultUnit": "G" },
+  { "blsCode": "Q120000", "de": "Olivenöl", "en": "Olive oil", "defaultUnit": "TBSP" },
+  { "blsCode": "S111000", "de": "Zucker", "en": "Sugar", "defaultUnit": "G" },
+  { "blsCode": "R111000", "de": "Salz", "en": "Salt", "defaultUnit": "PINCH" },
+  { "blsCode": "R258100", "de": "Schwarzer Pfeffer", "en": "Black pepper", "defaultUnit": "PINCH" },
+  { "blsCode": "V413000", "de": "Hähnchenfleisch", "en": "Chicken", "defaultUnit": "G" },
+  { "blsCode": "U010100", "de": "Rinderhackfleisch", "en": "Ground beef", "defaultUnit": "G" }
+]

@@ -35,3 +35,42 @@ model ProcessedMessage {
   @@index([processedAt])
   @@map("processed_messages")
 }
+
+// An ingredient is global (ownerUserId NULL: admin-curated, seeded from BLS)
+// or private to one user. Names live in IngredientName, one row per locale.
+model Ingredient {
+  id            String   @id @default(uuid())
+  ownerUserId   String?  @map("owner_user_id")
+  defaultUnit   String?  @map("default_unit") @db.VarChar(8) // a unit code, see src/units
+  source        String?  @db.VarChar(16) // "BLS" for seeded rows
+  sourceCode    String?  @map("source_code") @db.VarChar(16) // e.g. G480100
+  sourceVersion String?  @map("source_version") @db.VarChar(16) // e.g. "4.0"
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  names IngredientName[]
+
+  @@unique([source, sourceCode])
+  @@index([ownerUserId])
+  @@map("ingredients")
+}
+
+// scopeKey is the owner's user id, or "GLOBAL" (copied from the ingredient),
+// so one unique key covers both rules: private names unique per user, global
+// names unique per locale. name_normalized has a binary collation (set in the
+// migration SQL), because the default utf8mb4_unicode_ci treats "Möhre" and
+// "Mohre" as equal.
+model IngredientName {
+  id             String     @id @default(uuid())
+  ingredientId   String     @map("ingredient_id")
+  scopeKey       String     @map("scope_key") @db.VarChar(36)
+  locale         String     @db.VarChar(8) // "de" / "en" for global, "und" for private
+  name           String     @db.VarChar(120)
+  nameNormalized String     @map("name_normalized") @db.VarChar(120)
+  ingredient     Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@unique([ingredientId, locale])
+  @@unique([scopeKey, locale, nameNormalized])
+  @@index([scopeKey, name])
+  @@map("ingredient_names")
+}
