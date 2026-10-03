@@ -39,6 +39,8 @@ export class RecipeSummary {
   kcalPerPortion!: number;
   basePortions!: number;
   timeMinutes!: number | null;
+  /** The description as plain text, shortened for a card; null without one. */
+  excerpt!: string | null;
   /** Cover image as a small WebP thumbnail; null when there is none. */
   thumbnailUrl!: string | null;
   updatedAt!: Date;

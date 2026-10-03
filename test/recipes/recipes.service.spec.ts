@@ -395,11 +395,14 @@ describe("RecipesService", () => {
           basePortions: 1,
           timeMinutes: null,
           imageFileId: IMAGE,
+          descriptionMd: "**Hot** soup",
           updatedAt: new Date(),
         },
       ] as never);
       const page = await service.list(OWNER, {});
+      expect(page.items[0]).not.toHaveProperty("descriptionMd");
       expect(page.items[0]).toMatchObject({
+        excerpt: "Hot soup",
         thumbnailUrl: `/api/meals/recipes/${RECIPE_ID}/image?size=thumb&v=f1f1f1f1`,
       });
       expect(page.items[0]).not.toHaveProperty("imageFileId");

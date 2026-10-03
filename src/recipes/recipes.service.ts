@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { formatAmount, parseAmount } from "../common/amount";
+import { excerpt } from "../common/excerpt";
 import { escapeLike } from "../common/like";
 import {
   FilesClient,
@@ -53,6 +54,7 @@ const summaryFields = {
   basePortions: true,
   timeMinutes: true,
   imageFileId: true,
+  descriptionMd: true,
   updatedAt: true,
 } satisfies Prisma.RecipeSelect;
 
@@ -283,9 +285,13 @@ function imageUrls(recipe: { id: string; imageFileId: string | null }) {
 function toSummary(
   row: Prisma.RecipeGetPayload<{ select: typeof summaryFields }>,
 ): RecipeSummary {
-  const { imageFileId: _file, ...rest } = row;
+  const { imageFileId: _file, descriptionMd, ...rest } = row;
   void _file;
-  return { ...rest, thumbnailUrl: imageUrls(row).thumbnailUrl };
+  return {
+    ...rest,
+    excerpt: excerpt(descriptionMd),
+    thumbnailUrl: imageUrls(row).thumbnailUrl,
+  };
 }
 
 function lines(dto: SaveRecipeDto) {
