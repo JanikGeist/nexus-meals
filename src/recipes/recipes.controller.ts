@@ -8,8 +8,10 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from "@nestjs/common";
+import type { Response } from "express";
 import {
   ApiBadRequestResponse,
   ApiCreatedResponse,
@@ -24,6 +26,7 @@ import {
   ForwardedIdentityGuard,
   type Identity,
 } from "@janikgeist/nexus-authz";
+import { ImageQueryDto } from "./dto/image-query.dto";
 import { QueryRecipesDto } from "./dto/query-recipes.dto";
 import { RecipePage, RecipeView } from "./dto/recipe-response.dto";
 import { SaveRecipeDto } from "./dto/save-recipe.dto";
@@ -66,6 +69,40 @@ export class RecipesController {
   @ApiNotFoundResponse()
   get(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
     return this.recipes.get(identity.userId, id);
+  }
+
+  @Get(`${ID}/image`)
+  @ApiOperation({
+    summary: "The recipe's cover image (size=thumb: a small WebP thumbnail)",
+  })
+  @ApiOkResponse({ description: "The image bytes" })
+  @ApiNotFoundResponse({
+    description: "No recipe, no cover, or the file is gone",
+  })
+  async image(
+    @CurrentIdentity() identity: Identity,
+    @Param("id") id: string,
+    @Query() query: ImageQueryDto,
+    @Res() res: Response,
+  ) {
+    const image = await this.recipes.image(
+      identity.userId,
+      id,
+      query.size ?? "full",
+    );
+    res.setHeader("Content-Type", image.contentType);
+    if (image.contentLength !== null) {
+      res.setHeader("Content-Length", String(image.contentLength));
+    }
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    // The URL changes with the image (?v=), so caching an hour is safe; short
+    // enough that access ends soon once recipes can be shared and unshared.
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.on("close", () => {
+      if (!image.body.destroyed) image.body.destroy();
+    });
+    image.body.on("error", () => res.destroy());
+    image.body.pipe(res);
   }
 
   @Put(ID)

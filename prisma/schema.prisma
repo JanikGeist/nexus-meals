@@ -84,6 +84,9 @@ model Recipe {
   basePortions   Int      @map("base_portions")
   kcalPerPortion Int      @map("kcal_per_portion")
   timeMinutes    Int?     @map("time_minutes")
+  // Cover image: a file in the owner's Files (nexus-files), not owned by this
+  // service. Cleared when nexus-files reports the file deleted.
+  imageFileId    String?  @map("image_file_id") @db.Char(36)
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
@@ -92,6 +95,7 @@ model Recipe {
 
   @@index([ownerUserId, updatedAt])
   @@index([ownerUserId, title])
+  @@index([imageFileId])
   @@map("recipes")
 }
 

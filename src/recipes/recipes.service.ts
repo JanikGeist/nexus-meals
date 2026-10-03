@@ -1,17 +1,40 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { formatAmount, parseAmount } from "../common/amount";
 import { escapeLike } from "../common/like";
+import {
+  FilesClient,
+  FilesUnavailableError,
+  type FileStream,
+  type ImageSize,
+} from "../files/files.client";
 import { displayName } from "../ingredients/ingredient-names";
 import { IngredientsService } from "../ingredients/ingredients.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { QueryRecipesDto } from "./dto/query-recipes.dto";
-import type { RecipePage, RecipeView } from "./dto/recipe-response.dto";
+import type {
+  RecipePage,
+  RecipeSummary,
+  RecipeView,
+} from "./dto/recipe-response.dto";
 import type { SaveRecipeDto } from "./dto/save-recipe.dto";
 
 export const DEFAULT_PAGE_SIZE = 24;
 export const TITLE_MAX_LENGTH = 200;
 const COPY_SUFFIX = " (copy)";
+
+/** What the cover image may be; nexus-files' thumbnailer handles all of them. */
+export const IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+];
 
 const withContent = {
   lines: {
@@ -29,6 +52,7 @@ const summaryFields = {
   kcalPerPortion: true,
   basePortions: true,
   timeMinutes: true,
+  imageFileId: true,
   updatedAt: true,
 } satisfies Prisma.RecipeSelect;
 
@@ -37,10 +61,13 @@ export class RecipesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ingredients: IngredientsService,
+    private readonly files: FilesClient,
   ) {}
 
   async create(ownerUserId: string, dto: SaveRecipeDto): Promise<RecipeView> {
     await this.assertIngredientsUsable(ownerUserId, dto);
+    if (dto.imageFileId)
+      await this.assertOwnImage(ownerUserId, dto.imageFileId);
     const recipe = await this.prisma.recipe.create({
       data: {
         ownerUserId,
@@ -85,7 +112,7 @@ export class RecipesService {
         select: summaryFields,
       }),
     ]);
-    return { items, total, page, pageSize };
+    return { items: items.map(toSummary), total, page, pageSize };
   }
 
   async get(ownerUserId: string, id: string): Promise<RecipeView> {
@@ -98,8 +125,12 @@ export class RecipesService {
     id: string,
     dto: SaveRecipeDto,
   ): Promise<RecipeView> {
-    await this.getOwned(ownerUserId, id);
+    const existing = await this.getOwned(ownerUserId, id);
     await this.assertIngredientsUsable(ownerUserId, dto);
+    // Only a new image is checked: the current one was vetted when it was set.
+    if (dto.imageFileId && dto.imageFileId !== existing.imageFileId) {
+      await this.assertOwnImage(ownerUserId, dto.imageFileId);
+    }
     const recipe = await this.prisma.$transaction(async (tx) => {
       await tx.recipeIngredient.deleteMany({ where: { recipeId: id } });
       await tx.recipeStep.deleteMany({ where: { recipeId: id } });
@@ -131,6 +162,8 @@ export class RecipesService {
         basePortions: source.basePortions,
         kcalPerPortion: source.kcalPerPortion,
         timeMinutes: source.timeMinutes,
+        // The copy shares the photo; it stays in the owner's Files either way.
+        imageFileId: source.imageFileId,
         lines: {
           create: source.lines.map((l) => ({
             position: l.position,
@@ -150,6 +183,51 @@ export class RecipesService {
       include: withContent,
     });
     return toView(copy);
+  }
+
+  /** The cover image (or its thumbnail); 404 when there is none or it is gone. */
+  async image(
+    ownerUserId: string,
+    id: string,
+    size: ImageSize,
+  ): Promise<FileStream> {
+    const recipe = await this.prisma.recipe.findFirst({
+      where: { id, ownerUserId },
+      select: { imageFileId: true },
+    });
+    if (!recipe?.imageFileId) throw new NotFoundException("No image");
+    const stream = await this.files.stream(recipe.imageFileId, size);
+    if (!stream) throw new NotFoundException("No image");
+    return stream;
+  }
+
+  /**
+   * The cover must be an image in the caller's own Files. A missing file and
+   * someone else's file get the same answer, so existence isn't leaked.
+   */
+  private async assertOwnImage(
+    ownerUserId: string,
+    fileId: string,
+  ): Promise<void> {
+    let file;
+    try {
+      file = await this.files.describe(fileId);
+    } catch (err) {
+      if (err instanceof FilesUnavailableError) {
+        throw new ServiceUnavailableException(
+          "Files are unavailable, try again later",
+        );
+      }
+      throw err;
+    }
+    if (!file || file.ownerUserId !== ownerUserId) {
+      throw new BadRequestException("imageFileId is not one of your files");
+    }
+    if (!IMAGE_TYPES.includes(file.contentType)) {
+      throw new BadRequestException(
+        `The cover must be a JPEG, PNG, WebP or GIF image, not ${file.contentType}`,
+      );
+    }
   }
 
   /** 404 (not 403) when the recipe belongs to someone else, so existence is not leaked. */
@@ -184,7 +262,30 @@ function fields(dto: SaveRecipeDto) {
     basePortions: dto.basePortions,
     kcalPerPortion: dto.kcalPerPortion,
     timeMinutes: dto.timeMinutes ?? null,
+    imageFileId: dto.imageFileId ?? null,
   };
+}
+
+/**
+ * Image URLs carry the file id's first characters, so the browser's cached
+ * copy is never shown for a replaced image.
+ */
+function imageUrls(recipe: { id: string; imageFileId: string | null }) {
+  if (!recipe.imageFileId) return { imageUrl: null, thumbnailUrl: null };
+  const base = `/api/meals/recipes/${recipe.id}/image`;
+  const v = recipe.imageFileId.slice(0, 8);
+  return {
+    imageUrl: `${base}?v=${v}`,
+    thumbnailUrl: `${base}?size=thumb&v=${v}`,
+  };
+}
+
+function toSummary(
+  row: Prisma.RecipeGetPayload<{ select: typeof summaryFields }>,
+): RecipeSummary {
+  const { imageFileId: _file, ...rest } = row;
+  void _file;
+  return { ...rest, thumbnailUrl: imageUrls(row).thumbnailUrl };
 }
 
 function lines(dto: SaveRecipeDto) {
@@ -209,6 +310,8 @@ function toView(recipe: RecipeRow): RecipeView {
     basePortions: recipe.basePortions,
     kcalPerPortion: recipe.kcalPerPortion,
     timeMinutes: recipe.timeMinutes,
+    imageFileId: recipe.imageFileId,
+    ...imageUrls(recipe),
     ingredients: recipe.lines.map((l) => ({
       ingredientId: l.ingredientId,
       name: displayName(l.ingredient),
