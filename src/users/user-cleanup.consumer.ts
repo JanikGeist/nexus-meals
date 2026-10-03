@@ -51,6 +51,9 @@ export class UserCleanupConsumer implements OnModuleInit {
    */
   removeUser(userId: string): Promise<RemovedCounts> {
     return this.prisma.$transaction(async (tx) => {
+      const slots = await tx.mealSlotTemplate.deleteMany({
+        where: { ownerUserId: userId },
+      });
       // Lines and steps cascade with their recipe.
       const recipes = await tx.recipe.deleteMany({
         where: { ownerUserId: userId },
@@ -59,6 +62,7 @@ export class UserCleanupConsumer implements OnModuleInit {
         where: { ownerUserId: userId },
       });
       return {
+        "meal slot(s)": slots.count,
         "recipe(s)": recipes.count,
         "private ingredient(s)": ingredients.count,
       };
