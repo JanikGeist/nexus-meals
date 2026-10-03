@@ -40,17 +40,27 @@ describe("UserCleanupConsumer", () => {
     ]);
   });
 
-  it("deletes the user's private ingredients", async () => {
-    prisma.ingredient.deleteMany.mockResolvedValue({ count: 2 });
+  it("deletes the user's recipes, then their private ingredients", async () => {
+    const order: string[] = [];
+    prisma.recipe.deleteMany.mockImplementation((() => {
+      order.push("recipes");
+      return Promise.resolve({ count: 3 });
+    }) as never);
+    prisma.ingredient.deleteMany.mockImplementation((() => {
+      order.push("ingredients");
+      return Promise.resolve({ count: 2 });
+    }) as never);
     await definition.handle({
       data: { userId: "sub-1" },
     } as ReceivedMessage<UserDeleted>);
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.ingredient.deleteMany).toHaveBeenCalledWith({
-      where: { ownerUserId: "sub-1" },
-    });
+    expect(order).toEqual(["recipes", "ingredients"]);
+    const where = { where: { ownerUserId: "sub-1" } };
+    expect(prisma.recipe.deleteMany).toHaveBeenCalledWith(where);
+    expect(prisma.ingredient.deleteMany).toHaveBeenCalledWith(where);
     await expect(consumer.removeUser("sub-1")).resolves.toEqual({
+      "recipe(s)": 3,
       "private ingredient(s)": 2,
     });
   });

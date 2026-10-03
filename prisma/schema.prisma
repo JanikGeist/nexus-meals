@@ -49,6 +49,7 @@ model Ingredient {
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   names IngredientName[]
+  lines RecipeIngredient[]
 
   @@unique([source, sourceCode])
   @@index([ownerUserId])
@@ -73,4 +74,52 @@ model IngredientName {
   @@unique([scopeKey, locale, nameNormalized])
   @@index([scopeKey, name])
   @@map("ingredient_names")
+}
+
+model Recipe {
+  id             String   @id @default(uuid())
+  ownerUserId    String   @map("owner_user_id")
+  title          String   @db.VarChar(200)
+  descriptionMd  String?  @map("description_md") @db.Text // Markdown, never rendered by the API
+  basePortions   Int      @map("base_portions")
+  kcalPerPortion Int      @map("kcal_per_portion")
+  timeMinutes    Int?     @map("time_minutes")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  lines RecipeIngredient[]
+  steps RecipeStep[]
+
+  @@index([ownerUserId, updatedAt])
+  @@index([ownerUserId, title])
+  @@map("recipes")
+}
+
+// An ingredient line. Deleting the ingredient (a private one) drops its lines,
+// not the recipe.
+model RecipeIngredient {
+  id           String     @id @default(uuid())
+  recipeId     String     @map("recipe_id")
+  position     Int
+  ingredientId String     @map("ingredient_id")
+  amount       Decimal?   @db.Decimal(10, 3)
+  unit         String?    @db.VarChar(8) // a unit code, see src/units
+  note         String?    @db.VarChar(200)
+  recipe       Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@index([recipeId, position])
+  @@index([ingredientId])
+  @@map("recipe_ingredients")
+}
+
+model RecipeStep {
+  id       String @id @default(uuid())
+  recipeId String @map("recipe_id")
+  position Int
+  text     String @db.Text
+  recipe   Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@index([recipeId, position])
+  @@map("recipe_steps")
 }
