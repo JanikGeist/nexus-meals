@@ -70,6 +70,34 @@ describe("Shopping HTTP (e2e)", () => {
     ).toEqual({ removed: 0 });
   });
 
+  it.each([
+    ["no days", "?isoYear=2026&isoWeek=41"],
+    ["day 8", "?isoYear=2026&isoWeek=41&days=1,8"],
+    ["a repeated day", "?isoYear=2026&isoWeek=41&days=1,1"],
+    ["no week", "?days=1"],
+  ])("plan candidates: rejects %s", async (_label, q) => {
+    await http().get(`/shopping/plan-candidates${q}`).set(IDENTITY).expect(400);
+  });
+
+  it.each([
+    ["no entries", { entryIds: [], portions: [] }],
+    [
+      "101 portions",
+      { entryIds: [ONION], portions: [{ recipeId: ONION, portions: 101 }] },
+    ],
+    [
+      "negative portions",
+      { entryIds: [ONION], portions: [{ recipeId: ONION, portions: -1 }] },
+    ],
+    ["a bad entry id", { entryIds: ["x"], portions: [] }],
+  ])("add from plan: rejects %s", async (_label, body) => {
+    await http()
+      .post("/shopping/add-from-plan")
+      .set(IDENTITY)
+      .send(body)
+      .expect(400);
+  });
+
   it("404s a malformed line id", async () => {
     await http()
       .patch("/shopping/lines/nope")
