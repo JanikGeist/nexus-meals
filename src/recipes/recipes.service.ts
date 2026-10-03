@@ -26,6 +26,7 @@ import type {
   RecipeView,
 } from "./dto/recipe-response.dto";
 import type { SaveRecipeDto } from "./dto/save-recipe.dto";
+import { rankRecipeHits } from "./search-rank";
 
 export const DEFAULT_PAGE_SIZE = 24;
 export const TITLE_MAX_LENGTH = 200;
@@ -106,17 +107,40 @@ export class RecipesService {
         ? [{ title: "asc" }, { id: "asc" }]
         : [{ updatedAt: "desc" }, { id: "asc" }];
 
-    const [total, items] = await this.prisma.$transaction([
-      this.prisma.recipe.count({ where }),
-      this.prisma.recipe.findMany({
-        where,
-        orderBy,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        select: summaryFields,
-      }),
-    ]);
-    return { items: items.map(toSummary), total, page, pageSize };
+    if (!query.q) {
+      const [total, items] = await this.prisma.$transaction([
+        this.prisma.recipe.count({ where }),
+        this.prisma.recipe.findMany({
+          where,
+          orderBy,
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+          select: summaryFields,
+        }),
+      ]);
+      return { items: items.map(toSummary), total, page, pageSize };
+    }
+
+    // With a search text the order is by relevance (title matches first, see
+    // search-rank.ts), which SQL can't express here: rank all hits in code,
+    // then load the summaries of the requested page.
+    const hits = await this.prisma.recipe.findMany({
+      where,
+      select: { id: true, title: true, updatedAt: true },
+    });
+    const pageIds = rankRecipeHits(query.q, hits, query.sort ?? "updated")
+      .slice((page - 1) * pageSize, page * pageSize)
+      .map((h) => h.id);
+    const rows = await this.prisma.recipe.findMany({
+      where: { id: { in: pageIds }, ownerUserId },
+      select: summaryFields,
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const items = pageIds.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [toSummary(row)] : [];
+    });
+    return { items, total: hits.length, page, pageSize };
   }
 
   async get(ownerUserId: string, id: string): Promise<RecipeView> {
