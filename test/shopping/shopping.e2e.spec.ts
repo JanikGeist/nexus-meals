@@ -1,0 +1,80 @@
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import { Test } from "@nestjs/testing";
+import { mockDeep, type DeepMockProxy } from "jest-mock-extended";
+import request = require("supertest");
+import { AppModule } from "../../src/app.module";
+import { configureApp } from "../../src/app.setup";
+import { PrismaService } from "../../src/prisma/prisma.service";
+
+const IDENTITY = {
+  "x-auth-request-user": "sub-owner",
+  "x-auth-request-email": "u@example.com",
+  "x-auth-request-preferred-username": "u",
+  "x-auth-request-groups": "[]",
+};
+const ONION = "11111111-1111-4111-8111-111111111111";
+
+describe("Shopping HTTP (e2e)", () => {
+  let app: NestExpressApplication;
+  let prisma: DeepMockProxy<PrismaService>;
+
+  beforeAll(async () => {
+    prisma = mockDeep<PrismaService>();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    prisma.shoppingLine.findMany.mockResolvedValue([]);
+    prisma.shoppingList.findUnique.mockResolvedValue(null);
+  });
+
+  const http = () => request(app.getHttpServer());
+
+  it("requires the forwarded identity", async () => {
+    await http().get("/shopping").expect(401);
+  });
+
+  it("returns an empty list", async () => {
+    const res = await http().get("/shopping").set(IDENTITY).expect(200);
+    expect(res.body).toEqual({ lines: [], counts: { total: 0, ticked: 0 } });
+  });
+
+  it.each([
+    ["a bad unit", { ingredientId: ONION, amount: "1", unit: "STONE" }],
+    ["a zero amount", { ingredientId: ONION, amount: "0", unit: "G" }],
+    ["4 decimals", { ingredientId: ONION, amount: "0.1234", unit: "G" }],
+    ["a bad ingredient id", { ingredientId: "x" }],
+    ["empty text", { text: "  " }],
+    ["121 characters", { text: "x".repeat(121) }],
+  ])("rejects an item with %s", async (_label, body) => {
+    await http().post("/shopping/items").set(IDENTITY).send(body).expect(400);
+  });
+
+  it("clear and remove-ticked answer with a count", async () => {
+    expect(
+      (await http().delete("/shopping/lines").set(IDENTITY).expect(200)).body,
+    ).toEqual({ removed: 0 });
+    expect(
+      (await http().post("/shopping/remove-ticked").set(IDENTITY).expect(200))
+        .body,
+    ).toEqual({ removed: 0 });
+  });
+
+  it("404s a malformed line id", async () => {
+    await http()
+      .patch("/shopping/lines/nope")
+      .set(IDENTITY)
+      .send({ ticked: true })
+      .expect(404);
+  });
+});

@@ -119,3 +119,28 @@ describe("week plan migration", () => {
     );
   });
 });
+
+describe("shopping list migration", () => {
+  const shopping = readFileSync(
+    join(
+      __dirname,
+      "../../prisma/migrations/20261003200000_shopping_list/migration.sql",
+    ),
+    "utf8",
+  );
+
+  it("keeps one list per user", () => {
+    expect(shopping).toContain(
+      "UNIQUE INDEX `shopping_lists_owner_user_id_key`(`owner_user_id`)",
+    );
+  });
+
+  it("drops a deleted ingredient's lines and a line's sources with it", () => {
+    expect(shopping).toMatch(
+      /FOREIGN KEY \(`ingredient_id`\) REFERENCES `ingredients`\(`id`\) ON DELETE CASCADE/,
+    );
+    expect(shopping).toMatch(
+      /FOREIGN KEY \(`line_id`\) REFERENCES `shopping_lines`\(`id`\) ON DELETE CASCADE/,
+    );
+  });
+});

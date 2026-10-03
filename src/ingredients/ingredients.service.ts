@@ -8,6 +8,7 @@ import type { Ingredient, IngredientName, Prisma } from "@prisma/client";
 import { escapeLike } from "../common/like";
 import { isUniqueViolation } from "../common/prisma-errors";
 import { PrismaService } from "../prisma/prisma.service";
+import { repointLines } from "../shopping/store";
 import type {
   CreatePrivateIngredientDto,
   IngredientScope,
@@ -195,8 +196,7 @@ export class IngredientsService {
   /**
    * Re-points every line of a private ingredient to a global one and deletes
    * the private one, in one transaction. A recipe that already had the global
-   * ingredient keeps both lines. Later phases add their own references (e.g.
-   * shopping items) to this transaction.
+   * ingredient keeps both lines; shopping lines are re-pointed and merged.
    */
   async replaceWithGlobal(
     userId: string,
@@ -219,6 +219,9 @@ export class IngredientsService {
         where: { ingredientId: id },
         data: { ingredientId: globalIngredientId },
       });
+      // The user's shopping lines follow; unticked lines that now share
+      // ingredient and unit merge.
+      await repointLines(tx, userId, id, globalIngredientId);
       await tx.ingredient.delete({ where: { id } });
       return { updatedRecipes };
     });

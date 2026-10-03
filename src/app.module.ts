@@ -12,6 +12,7 @@ import { IngredientsModule } from "./ingredients/ingredients.module";
 import { RecipesModule } from "./recipes/recipes.module";
 import { SettingsModule } from "./settings/settings.module";
 import { PlanModule } from "./plan/plan.module";
+import { ShoppingModule } from "./shopping/shopping.module";
 import { HealthController } from "./health/health.controller";
 import { UserCleanupConsumer } from "./users/user-cleanup.consumer";
 
@@ -38,6 +39,7 @@ import { UserCleanupConsumer } from "./users/user-cleanup.consumer";
     RecipesModule,
     SettingsModule,
     PlanModule,
+    ShoppingModule,
   ],
   controllers: [HealthController],
   providers: [UserCleanupConsumer],
