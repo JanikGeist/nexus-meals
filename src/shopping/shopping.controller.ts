@@ -12,6 +12,7 @@ import {
 } from "@nestjs/common";
 import {
   ApiBadRequestResponse,
+  ApiParam,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
@@ -24,6 +25,7 @@ import {
   ForwardedIdentityGuard,
   type Identity,
 } from "@janikgeist/nexus-authz";
+import { McpTool } from "@janikgeist/nexus-authz/mcp";
 import {
   AddItemDto,
   RemovedCount,
@@ -56,6 +58,11 @@ export class ShoppingController {
   @Get()
   @ApiOperation({ summary: "The caller's shopping list" })
   @ApiOkResponse({ type: ShoppingListView })
+  @McpTool({
+    name: "shopping_list",
+    description:
+      "The user's shopping list: each line with its id, ingredient or free text, total amount and unit, ticked state and where it came from (plan or own item).",
+  })
   get(@CurrentIdentity() identity: Identity) {
     return this.shopping.get(identity.userId);
   }
@@ -95,6 +102,13 @@ export class ShoppingController {
   })
   @ApiCreatedResponse({ type: ShoppingLineView })
   @ApiBadRequestResponse({ description: "Invalid body or ingredient" })
+  @McpTool({
+    name: "shopping_add",
+    description:
+      "Adds an item to the user's shopping list: either an ingredient (ingredientId from meals.ingredients, optional amount with a unit code, " +
+      'e.g. 2 PIECE onions; merges into an existing line of that ingredient) or free text (text, e.g. "kitchen roll"). Pass exactly one of ingredientId and text.',
+    scope: "meals:write",
+  })
   addItem(@CurrentIdentity() identity: Identity, @Body() dto: AddItemDto) {
     return this.shopping.addItem(identity.userId, dto);
   }
@@ -103,6 +117,16 @@ export class ShoppingController {
   @ApiOperation({ summary: "Tick or untick a line, or edit an own item" })
   @ApiOkResponse({ type: ShoppingLineView })
   @ApiNotFoundResponse()
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "shopping_update",
+    description:
+      "Changes a line of the shopping list (id from meals.shopping_list): ticked true/false ticks or unticks it; " +
+      "amount and unit change an own item, text changes a free-text item.",
+    scope: "meals:write",
+    destructiveHint: true,
+    idempotentHint: true,
+  })
   updateLine(
     @CurrentIdentity() identity: Identity,
     @Param("id") id: string,

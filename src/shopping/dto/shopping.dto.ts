@@ -7,8 +7,9 @@ import {
   MaxLength,
   MinLength,
 } from "class-validator";
+import { ApiPropertyOptional } from "@nestjs/swagger";
 import { IsAmount } from "../../common/amount";
-import { IsUnitCode, type Unit } from "../../units/units";
+import { IsUnitCode, UNIT_CODES, type Unit } from "../../units/units";
 
 export const ITEM_TEXT_MAX_LENGTH = 120;
 
@@ -25,10 +26,16 @@ export class AddItemDto {
   ingredientId?: string;
 
   /** Decimal string or number > 0, at most 3 decimals. */
+  @ApiPropertyOptional({
+    type: String,
+    description:
+      'Amount > 0 with at most 3 decimals, e.g. "2" or "0.5"; needs a unit.',
+  })
   @IsOptional()
   @IsAmount()
   amount?: string | number;
 
+  @ApiPropertyOptional({ enum: UNIT_CODES })
   @IsOptional()
   @IsUnitCode()
   unit?: Unit;
@@ -50,10 +57,16 @@ export class UpdateLineDto {
   @IsBoolean()
   ticked?: boolean;
 
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Amount > 0 with at most 3 decimals, e.g. "2" or "0.5".',
+  })
   @IsOptional()
   @IsAmount()
   amount?: string | number | null;
 
+  @ApiPropertyOptional({ enum: UNIT_CODES, nullable: true })
   @IsOptional()
   @IsUnitCode()
   unit?: Unit | null;
