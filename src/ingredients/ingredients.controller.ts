@@ -73,6 +73,13 @@ export class IngredientsController {
   @ApiConflictResponse({
     description: "You already have an ingredient with that name",
   })
+  @McpTool({
+    name: "ingredient_create",
+    description:
+      "Creates a private ingredient for the user, for recipe lines and the shopping list. Only when meals.ingredients finds nothing that fits " +
+      "(search in the user's language and in English first). Answers 409 if the user already has one with that name: then search again and use it.",
+    scope: "meals:write",
+  })
   create(
     @CurrentIdentity() identity: Identity,
     @Body() dto: CreatePrivateIngredientDto,

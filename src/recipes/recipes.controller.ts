@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -33,6 +34,7 @@ import { ImageQueryDto } from "./dto/image-query.dto";
 import { QueryRecipesDto } from "./dto/query-recipes.dto";
 import { RecipePage, RecipeView } from "./dto/recipe-response.dto";
 import { SaveRecipeDto } from "./dto/save-recipe.dto";
+import { UpdateRecipeDto } from "./dto/update-recipe.dto";
 import { RecipesService } from "./recipes.service";
 
 // Recipe ids are UUIDs; anything else is a 404 rather than a database lookup.
@@ -52,6 +54,15 @@ export class RecipesController {
   @ApiCreatedResponse({ type: RecipeView })
   @ApiBadRequestResponse({
     description: "Invalid body, or an ingredient the caller can't use",
+  })
+  @McpTool({
+    name: "recipe_create",
+    description:
+      "Saves a new recipe in the user's recipe book. Before calling: ask the user for kcalPerPortion and basePortions if they didn't say them " +
+      "(never estimate kcal), find every ingredient with meals.ingredients and create missing ones with meals.ingredient_create. " +
+      'Each ingredients line needs an ingredientId; amount needs a unit code (meals.units), a unit alone is fine (e.g. PINCH); note is free text like "sliced". ' +
+      "descriptionMd is Markdown; steps are plain text, one per step, in order. Cover images can only be added in the web app.",
+    scope: "meals:write",
   })
   create(@CurrentIdentity() identity: Identity, @Body() dto: SaveRecipeDto) {
     return this.recipes.create(identity.userId, dto);
@@ -134,6 +145,36 @@ export class RecipesController {
     @Body() dto: SaveRecipeDto,
   ) {
     return this.recipes.replace(identity.userId, id, dto);
+  }
+
+  @Patch(ID)
+  @ApiOperation({
+    summary:
+      "Change some fields of a recipe; ingredients/steps replace their list when sent, the cover stays",
+  })
+  @ApiOkResponse({ type: RecipeView })
+  @ApiBadRequestResponse({
+    description:
+      "Invalid body, a required field set to null, or an ingredient the caller can't use",
+  })
+  @ApiNotFoundResponse()
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "recipe_update",
+    description:
+      "Changes one of the user's recipes (id from meals.recipes); only the fields passed change and the cover image always stays. " +
+      "ingredients and steps replace the whole list when passed, so read the recipe with meals.recipe first and send the complete new list " +
+      "(e.g. all lines plus the added one). Ask the user before changing kcalPerPortion; never estimate it.",
+    scope: "meals:write",
+    destructiveHint: true,
+    idempotentHint: true,
+  })
+  update(
+    @CurrentIdentity() identity: Identity,
+    @Param("id") id: string,
+    @Body() dto: UpdateRecipeDto,
+  ) {
+    return this.recipes.update(identity.userId, id, dto);
   }
 
   @Delete(ID)

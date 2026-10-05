@@ -196,6 +196,47 @@ describe("Recipes HTTP (e2e)", () => {
     expect(prisma.recipe.findFirst).not.toHaveBeenCalled();
   });
 
+  describe("PATCH /recipes/:id", () => {
+    const patch = (body: unknown) =>
+      request(app.getHttpServer())
+        .patch(`/recipes/${RECIPE_ID}`)
+        .set(IDENTITY)
+        .send(body as object);
+
+    beforeEach(() => {
+      prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
+      prisma.recipe.update.mockReset();
+      prisma.recipe.update.mockResolvedValue(recipeRow() as never);
+      prisma.$transaction.mockImplementation(((fn: (tx: unknown) => unknown) =>
+        fn(prisma)) as never);
+    });
+
+    afterEach(() => {
+      prisma.$transaction.mockReset();
+    });
+
+    it("changes the fields sent", async () => {
+      await patch({ basePortions: 6, kcalPerPortion: 300 }).expect(200);
+      expect(prisma.recipe.update.mock.calls[0]![0].data).toEqual({
+        basePortions: 6,
+        kcalPerPortion: 300,
+      });
+    });
+
+    it.each([
+      ["a cover image", { imageFileId: ONION }],
+      [
+        "an amount without a unit",
+        { ingredients: [{ ingredientId: ONION, amount: "1" }] },
+      ],
+      ["a cleared title", { title: null }],
+      ["an empty title", { title: " " }],
+    ])("rejects %s with 400", async (_label, body) => {
+      await patch(body).expect(400);
+      expect(prisma.recipe.update).not.toHaveBeenCalled();
+    });
+  });
+
   it("deletes with 204", async () => {
     prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
     await request(app.getHttpServer())

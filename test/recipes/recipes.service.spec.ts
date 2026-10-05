@@ -279,6 +279,69 @@ describe("RecipesService", () => {
     });
   });
 
+  describe("update", () => {
+    it("changes only the fields sent and leaves lines, steps and the cover alone", async () => {
+      prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
+      prisma.recipe.update.mockResolvedValue(recipeRow() as never);
+
+      await service.update(OWNER, RECIPE_ID, {
+        basePortions: 6,
+        timeMinutes: null,
+      });
+
+      expect(ingredients.assertUsableBy).not.toHaveBeenCalled();
+      expect(prisma.recipeIngredient.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.recipeStep.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.recipe.update.mock.calls[0]![0].data).toEqual({
+        basePortions: 6,
+        timeMinutes: null,
+      });
+    });
+
+    it("replaces the lines when sent, after checking the ingredients", async () => {
+      prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
+      prisma.recipe.update.mockResolvedValue(recipeRow() as never);
+
+      await service.update(OWNER, RECIPE_ID, {
+        ingredients: [{ ingredientId: ONION, amount: 2, unit: "PIECE" }],
+      });
+
+      expect(ingredients.assertUsableBy).toHaveBeenCalledWith(OWNER, [ONION]);
+      expect(prisma.recipeIngredient.deleteMany).toHaveBeenCalledWith({
+        where: { recipeId: RECIPE_ID },
+      });
+      expect(prisma.recipeStep.deleteMany).not.toHaveBeenCalled();
+      const data = prisma.recipe.update.mock.calls[0]![0].data;
+      expect(data).not.toHaveProperty("imageFileId");
+      expect(data).not.toHaveProperty("steps");
+      expect(data.lines).toMatchObject({
+        create: [{ position: 0, ingredientId: ONION, unit: "PIECE" }],
+      });
+    });
+
+    it.each([
+      "title",
+      "basePortions",
+      "kcalPerPortion",
+      "ingredients",
+      "steps",
+    ])("refuses to clear %s", async (key) => {
+      prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
+      await expect(
+        service.update(OWNER, RECIPE_ID, { [key]: null } as never),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.recipe.update).not.toHaveBeenCalled();
+    });
+
+    it("is a 404 for another user's recipe, before touching anything", async () => {
+      prisma.recipe.findFirst.mockResolvedValue(null);
+      await expect(
+        service.update(OTHER, RECIPE_ID, { title: "Mine now" }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.recipe.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe("delete", () => {
     it("deletes an owned recipe", async () => {
       prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);

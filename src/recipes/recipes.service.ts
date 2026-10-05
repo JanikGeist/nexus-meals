@@ -26,6 +26,7 @@ import type {
   RecipeView,
 } from "./dto/recipe-response.dto";
 import type { SaveRecipeDto } from "./dto/save-recipe.dto";
+import type { UpdateRecipeDto } from "./dto/update-recipe.dto";
 import { rankRecipeHits } from "./search-rank";
 
 export const DEFAULT_PAGE_SIZE = 24;
@@ -176,6 +177,54 @@ export class RecipesService {
   }
 
   /**
+   * Partial update: only the fields sent change; lines and steps are replaced
+   * only when sent; the cover image stays as it is.
+   */
+  async update(
+    ownerUserId: string,
+    id: string,
+    dto: UpdateRecipeDto,
+  ): Promise<RecipeView> {
+    await this.getOwned(ownerUserId, id);
+    for (const key of [
+      "title",
+      "basePortions",
+      "kcalPerPortion",
+      "ingredients",
+      "steps",
+    ] as const) {
+      if (dto[key] === null) {
+        throw new BadRequestException(`${key} can't be cleared`);
+      }
+    }
+    if (dto.ingredients !== undefined) {
+      await this.assertIngredientsUsable(ownerUserId, dto);
+    }
+    const data: Prisma.RecipeUpdateInput = {};
+    if (dto.title !== undefined) data.title = dto.title;
+    if (dto.descriptionMd !== undefined)
+      data.descriptionMd = dto.descriptionMd ?? null;
+    if (dto.basePortions !== undefined) data.basePortions = dto.basePortions;
+    if (dto.kcalPerPortion !== undefined)
+      data.kcalPerPortion = dto.kcalPerPortion;
+    if (dto.timeMinutes !== undefined)
+      data.timeMinutes = dto.timeMinutes ?? null;
+
+    const recipe = await this.prisma.$transaction(async (tx) => {
+      if (dto.ingredients !== undefined) {
+        await tx.recipeIngredient.deleteMany({ where: { recipeId: id } });
+        data.lines = { create: lines(dto) };
+      }
+      if (dto.steps !== undefined) {
+        await tx.recipeStep.deleteMany({ where: { recipeId: id } });
+        data.steps = { create: steps(dto) };
+      }
+      return tx.recipe.update({ where: { id }, data, include: withContent });
+    });
+    return toView(recipe);
+  }
+
+  /**
    * Plan entries of the recipe become one-off items first (name = title,
    * kcal as planned), so the plan's totals stay as they were.
    */
@@ -300,7 +349,7 @@ export class RecipesService {
 
   private assertIngredientsUsable(
     ownerUserId: string,
-    dto: SaveRecipeDto,
+    dto: Pick<SaveRecipeDto, "ingredients">,
   ): Promise<void> {
     return this.ingredients.assertUsableBy(
       ownerUserId,
@@ -350,7 +399,7 @@ function toSummary(
   };
 }
 
-function lines(dto: SaveRecipeDto) {
+function lines(dto: Pick<SaveRecipeDto, "ingredients">) {
   return (dto.ingredients ?? []).map((l, position) => ({
     position,
     ingredientId: l.ingredientId,
@@ -360,7 +409,7 @@ function lines(dto: SaveRecipeDto) {
   }));
 }
 
-function steps(dto: SaveRecipeDto) {
+function steps(dto: Pick<SaveRecipeDto, "steps">) {
   return (dto.steps ?? []).map((text, position) => ({ position, text }));
 }
 

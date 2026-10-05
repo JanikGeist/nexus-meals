@@ -11,7 +11,8 @@ import {
   MinLength,
   ValidateIf,
 } from "class-validator";
-import { IsUnitCode, type Unit } from "../../units/units";
+import { ApiPropertyOptional } from "@nestjs/swagger";
+import { IsUnitCode, UNIT_CODES, type Unit } from "../../units/units";
 import { NAME_MAX_LENGTH, cleanName } from "../ingredient-names";
 
 const clean = ({ value }: { value: unknown }) =>
@@ -41,12 +42,15 @@ export class SearchIngredientsDto {
 }
 
 export class CreatePrivateIngredientDto {
+  /** The ingredient's name as the user would write it, e.g. "Gochujang". */
   @Transform(clean)
   @IsString()
   @MinLength(1)
   @MaxLength(NAME_MAX_LENGTH)
   name!: string;
 
+  /** The unit it is usually measured in. */
+  @ApiPropertyOptional({ enum: UNIT_CODES, nullable: true })
   @IsOptional()
   @IsUnitCode()
   defaultUnit?: Unit | null;
