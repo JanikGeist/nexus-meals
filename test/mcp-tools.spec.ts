@@ -58,10 +58,12 @@ describe("MCP tools", () => {
         ),
     );
     expect(tools.sort()).toEqual([
+      "DELETE /recipes/{id} recipe_delete",
       "GET /ingredients ingredients",
       "GET /plan/weeks/{isoYear}/{isoWeek} week",
       "GET /recipes recipes",
       "GET /recipes/{id} recipe",
+      "GET /recipes/{id}/plan-usage recipe_plan_usage",
       "GET /shopping shopping_list",
       "GET /units units",
       "PATCH /recipes/{id} recipe_update",
@@ -74,6 +76,21 @@ describe("MCP tools", () => {
     ]);
   });
 
+  it("asks the user before deleting a recipe, showing how many plan entries become one-offs", () => {
+    expect(extension("/recipes/{id}", "delete")).toMatchObject({
+      sensitive: true,
+      destructiveHint: true,
+      preview: {
+        path: "/api/meals/recipes/{id}",
+        title: "title",
+        consequence: {
+          path: "/api/meals/recipes/{id}/plan-usage",
+          count: "entries",
+        },
+      },
+    });
+  });
+
   it("puts every write tool behind meals:write", () => {
     for (const [path, method] of [
       ["/shopping/items", "post"],
@@ -83,6 +100,7 @@ describe("MCP tools", () => {
       ["/recipes", "post"],
       ["/recipes/{id}", "patch"],
       ["/ingredients", "post"],
+      ["/recipes/{id}", "delete"],
     ] as const) {
       expect(extension(path, method)?.scope).toBe("meals:write");
     }
@@ -100,9 +118,9 @@ describe("MCP tools", () => {
     });
   });
 
-  it("never exposes the full replace, recipe delete, duplicate, ingredient edits or admin routes", () => {
+  // Recipe delete is a tool only as a sensitive one (approval first, TKT-83).
+  it("never exposes the full replace, duplicate, ingredient edits or admin routes", () => {
     expect(extension("/recipes/{id}", "put")).toBeUndefined();
-    expect(extension("/recipes/{id}", "delete")).toBeUndefined();
     expect(extension("/recipes/{id}/duplicate", "post")).toBeUndefined();
     expect(extension("/ingredients/{id}", "patch")).toBeUndefined();
     expect(extension("/ingredients/{id}", "delete")).toBeUndefined();
