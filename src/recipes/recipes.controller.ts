@@ -184,6 +184,28 @@ export class RecipesController {
   })
   @ApiNoContentResponse()
   @ApiNotFoundResponse()
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "recipe_delete",
+    description:
+      "Deletes one of the user's recipes for good (id from meals.recipes); its meal plan entries stay as one-off items with their kcal. " +
+      "The user approves every deletion on an approval page first; if the result says approval is needed, tell them and call this " +
+      "again with the same id once they approved.",
+    scope: "meals:write",
+    sensitive: true,
+    preview: {
+      path: "/api/meals/recipes/{id}",
+      title: "title",
+      details: ["kcalPerPortion"],
+      consequence: {
+        path: "/api/meals/recipes/{id}/plan-usage",
+        count: "entries",
+        text: "{count} meal plan entries become one-off items",
+      },
+    },
+    destructiveHint: true,
+    idempotentHint: true,
+  })
   delete(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
     return this.recipes.delete(identity.userId, id);
   }
@@ -194,6 +216,12 @@ export class RecipesController {
   })
   @ApiOkResponse({ type: PlanUsage })
   @ApiNotFoundResponse()
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "recipe_plan_usage",
+    description:
+      "How many of the user's meal plan entries use a recipe (they become one-off items if it is deleted).",
+  })
   planUsage(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
     return this.recipes.planUsage(identity.userId, id);
   }
