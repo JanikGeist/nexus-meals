@@ -48,7 +48,7 @@ describe("MCP tools", () => {
       "x-mcp"
     ] as { name: string; scope?: string } | undefined;
 
-  it("exposes reads, the shopping list and planning, nothing else", () => {
+  it("exposes reads, the shopping list, planning and recipe saving, nothing else", () => {
     const tools = Object.entries(document.paths).flatMap(([path, item]) =>
       Object.entries(item)
         .filter(([, op]) => op && typeof op === "object" && "x-mcp" in op)
@@ -64,8 +64,11 @@ describe("MCP tools", () => {
       "GET /recipes/{id} recipe",
       "GET /shopping shopping_list",
       "GET /units units",
+      "PATCH /recipes/{id} recipe_update",
       "PATCH /shopping/lines/{id} shopping_update",
+      "POST /ingredients ingredient_create",
       "POST /plan/entries plan_add",
+      "POST /recipes recipe_create",
       "POST /shopping/items shopping_add",
       "PUT /plan/weeks/{isoYear}/{isoWeek} plan_open_week",
     ]);
@@ -77,10 +80,17 @@ describe("MCP tools", () => {
       ["/shopping/lines/{id}", "patch"],
       ["/plan/entries", "post"],
       ["/plan/weeks/{isoYear}/{isoWeek}", "put"],
+      ["/recipes", "post"],
+      ["/recipes/{id}", "patch"],
+      ["/ingredients", "post"],
     ] as const) {
       expect(extension(path, method)?.scope).toBe("meals:write");
     }
     expect(extension("/shopping/lines/{id}", "patch")).toMatchObject({
+      destructiveHint: true,
+      idempotentHint: true,
+    });
+    expect(extension("/recipes/{id}", "patch")).toMatchObject({
       destructiveHint: true,
       idempotentHint: true,
     });
@@ -90,11 +100,12 @@ describe("MCP tools", () => {
     });
   });
 
-  it("never exposes recipe or ingredient writes, deletes or admin routes", () => {
-    expect(extension("/recipes", "post")).toBeUndefined();
+  it("never exposes the full replace, recipe delete, duplicate, ingredient edits or admin routes", () => {
     expect(extension("/recipes/{id}", "put")).toBeUndefined();
     expect(extension("/recipes/{id}", "delete")).toBeUndefined();
-    expect(extension("/ingredients", "post")).toBeUndefined();
+    expect(extension("/recipes/{id}/duplicate", "post")).toBeUndefined();
+    expect(extension("/ingredients/{id}", "patch")).toBeUndefined();
+    expect(extension("/ingredients/{id}", "delete")).toBeUndefined();
     expect(extension("/shopping/lines/{id}", "delete")).toBeUndefined();
     expect(extension("/shopping/lines", "delete")).toBeUndefined();
     const adminOrSettings = Object.keys(document.paths).filter(
