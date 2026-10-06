@@ -23,6 +23,7 @@ import {
   ForwardedIdentityGuard,
   type Identity,
 } from "@janikgeist/nexus-authz";
+import { McpTool } from "@janikgeist/nexus-authz/mcp";
 import {
   CreatePrivateIngredientDto,
   ReplaceIngredientDto,
@@ -53,6 +54,12 @@ export class IngredientsController {
     summary: "Search global and own private ingredients (global first)",
   })
   @ApiOkResponse({ type: [IngredientHit] })
+  @McpTool({
+    name: "ingredients",
+    description:
+      "Searches the ingredient catalog (global ingredients first, then the user's own) by name in any language, e.g. q=onion. " +
+      "Returns at most limit hits (default 20, max 50) with id and default unit; use the id as ingredientId when adding to the shopping list.",
+  })
   search(
     @CurrentIdentity() identity: Identity,
     @Query() query: SearchIngredientsDto,

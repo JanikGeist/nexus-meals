@@ -1,0 +1,125 @@
+import type { INestApplication } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { mockDeep } from "jest-mock-extended";
+import {
+  checkMcpToolGuards,
+  checkMcpToolsInDocument,
+  type OpenApiDocumentLike,
+} from "@janikgeist/nexus-authz/mcp";
+import { AppModule } from "../src/app.module";
+import { PrismaService } from "../src/prisma/prisma.service";
+import { AdminIngredientsController } from "../src/ingredients/admin-ingredients.controller";
+import { IngredientsController } from "../src/ingredients/ingredients.controller";
+import { PlanController } from "../src/plan/plan.controller";
+import { RecipesController } from "../src/recipes/recipes.controller";
+import { SlotsController } from "../src/settings/slots.controller";
+import { ShoppingController } from "../src/shopping/shopping.controller";
+import { UnitsController } from "../src/units/units.controller";
+
+// nexus-mcp turns every @McpTool route into a tool for AI clients. This fails
+// CI on admin/internal routes, unconstrained path params, write tools with the
+// read scope and tools behind AdminGuard/DelegationGuard.
+describe("MCP tools", () => {
+  let app: INestApplication;
+  let document: OpenApiDocumentLike;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PrismaService)
+      .useValue(mockDeep<PrismaService>())
+      .compile();
+    app = moduleRef.createNestApplication();
+    await app.init();
+    document = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder().build(),
+    ) as unknown as OpenApiDocumentLike;
+  });
+
+  // Closing waits for the messaging module's pending broker connect (the
+  // broker is unreachable in tests), which can outlast Jest's 5 s default.
+  afterAll(async () => {
+    await app.close();
+  }, 30_000);
+
+  const extension = (path: string, method: string) =>
+    (document.paths[path] as Record<string, { "x-mcp"?: unknown }>)[method]?.[
+      "x-mcp"
+    ] as { name: string; scope?: string } | undefined;
+
+  it("exposes reads, the shopping list and planning, nothing else", () => {
+    const tools = Object.entries(document.paths).flatMap(([path, item]) =>
+      Object.entries(item)
+        .filter(([, op]) => op && typeof op === "object" && "x-mcp" in op)
+        .map(
+          ([method, op]) =>
+            `${method.toUpperCase()} ${path} ${(op as { "x-mcp": { name: string } })["x-mcp"].name}`,
+        ),
+    );
+    expect(tools.sort()).toEqual([
+      "GET /ingredients ingredients",
+      "GET /plan/weeks/{isoYear}/{isoWeek} week",
+      "GET /recipes recipes",
+      "GET /recipes/{id} recipe",
+      "GET /shopping shopping_list",
+      "GET /units units",
+      "PATCH /shopping/lines/{id} shopping_update",
+      "POST /plan/entries plan_add",
+      "POST /shopping/items shopping_add",
+      "PUT /plan/weeks/{isoYear}/{isoWeek} plan_open_week",
+    ]);
+  });
+
+  it("puts every write tool behind meals:write", () => {
+    for (const [path, method] of [
+      ["/shopping/items", "post"],
+      ["/shopping/lines/{id}", "patch"],
+      ["/plan/entries", "post"],
+      ["/plan/weeks/{isoYear}/{isoWeek}", "put"],
+    ] as const) {
+      expect(extension(path, method)?.scope).toBe("meals:write");
+    }
+    expect(extension("/shopping/lines/{id}", "patch")).toMatchObject({
+      destructiveHint: true,
+      idempotentHint: true,
+    });
+    expect(extension("/plan/weeks/{isoYear}/{isoWeek}", "put")).toMatchObject({
+      destructiveHint: false,
+      idempotentHint: true,
+    });
+  });
+
+  it("never exposes recipe or ingredient writes, deletes or admin routes", () => {
+    expect(extension("/recipes", "post")).toBeUndefined();
+    expect(extension("/recipes/{id}", "put")).toBeUndefined();
+    expect(extension("/recipes/{id}", "delete")).toBeUndefined();
+    expect(extension("/ingredients", "post")).toBeUndefined();
+    expect(extension("/shopping/lines/{id}", "delete")).toBeUndefined();
+    expect(extension("/shopping/lines", "delete")).toBeUndefined();
+    const adminOrSettings = Object.keys(document.paths).filter(
+      (p) => p.startsWith("/admin") || p.startsWith("/settings"),
+    );
+    expect(adminOrSettings.length).toBeGreaterThan(0);
+    expect(
+      adminOrSettings.flatMap((p) =>
+        Object.keys(document.paths[p]!).filter((m) => extension(p, m)),
+      ),
+    ).toEqual([]);
+  });
+
+  it("passes the nexus-authz MCP checks", () => {
+    expect(checkMcpToolsInDocument(document)).toEqual([]);
+    expect(
+      checkMcpToolGuards([
+        RecipesController,
+        IngredientsController,
+        AdminIngredientsController,
+        UnitsController,
+        ShoppingController,
+        PlanController,
+        SlotsController,
+      ]),
+    ).toEqual([]);
+  });
+});

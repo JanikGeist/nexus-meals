@@ -1,4 +1,5 @@
 import {
+  applyDecorators,
   Body,
   Controller,
   Delete,
@@ -20,6 +21,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
 } from "@nestjs/swagger";
 import {
@@ -27,6 +29,7 @@ import {
   ForwardedIdentityGuard,
   type Identity,
 } from "@janikgeist/nexus-authz";
+import { McpTool } from "@janikgeist/nexus-authz/mcp";
 import { CreateSlotDto, UpdateSlotDto } from "../settings/dto/save-slot.dto";
 import {
   ClearEntriesQueryDto,
@@ -50,6 +53,19 @@ const UUID =
   "([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
 const WEEK = "weeks/:isoYear(\\d{4})/:isoWeek(\\d{1,2})";
 
+/** The week's path parameters with the shape the route enforces (MCP tools build the path from model input). */
+const WeekParams = () =>
+  applyDecorators(
+    ApiParam({
+      name: "isoYear",
+      schema: { type: "string", pattern: "^\\d{4}$" },
+    }),
+    ApiParam({
+      name: "isoWeek",
+      schema: { type: "string", pattern: "^\\d{1,2}$" },
+    }),
+  );
+
 @ApiTags("plan")
 @Controller("plan")
 @UseGuards(ForwardedIdentityGuard)
@@ -67,6 +83,14 @@ export class PlanController {
   })
   @ApiOkResponse({ type: WeekView })
   @ApiBadRequestResponse({ description: "Not an ISO week" })
+  @WeekParams()
+  @McpTool({
+    name: "week",
+    description:
+      "The user's meal plan for an ISO week (isoYear e.g. 2026, isoWeek 1-53; days are Europe/Berlin, Monday first): " +
+      "the meals (slots) with their kcal targets, the planned entries per day (recipe with portions, or a one-off item) and kcal totals per day. " +
+      "If materialized is false the slots are still templates without ids; call meals.plan_open_week before planning into that week.",
+  })
   get(
     @CurrentIdentity() identity: Identity,
     @Param("isoYear", ParseIntPipe) isoYear: number,
@@ -81,6 +105,16 @@ export class PlanController {
   })
   @ApiOkResponse({ type: WeekView })
   @ApiConflictResponse({ description: "No meals set up (code NO_SLOTS)" })
+  @WeekParams()
+  @McpTool({
+    name: "plan_open_week",
+    description:
+      "Prepares an ISO week for planning by giving it its own copy of the user's meals (nothing changes if it already has them). " +
+      "Returns the week like meals.week, now with slot ids for meals.plan_add.",
+    scope: "meals:write",
+    destructiveHint: false,
+    idempotentHint: true,
+  })
   materialize(
     @CurrentIdentity() identity: Identity,
     @Param("isoYear", ParseIntPipe) isoYear: number,
@@ -180,6 +214,13 @@ export class PlanController {
   @ApiOperation({ summary: "Plan a recipe or a one-off item" })
   @ApiCreatedResponse({ type: PlanEntryView })
   @ApiNotFoundResponse({ description: "Slot or recipe not found" })
+  @McpTool({
+    name: "plan_add",
+    description:
+      "Plans something into a meal of a day: weekSlotId is a slot id from meals.week (of an opened week), day is 1 = Monday … 7 = Sunday. " +
+      "Either a recipe (recipeId from meals.recipes, portions as whole number) or a one-off item (oneOffName and its total oneOffKcal).",
+    scope: "meals:write",
+  })
   createEntry(
     @CurrentIdentity() identity: Identity,
     @Body() dto: CreateEntryDto,

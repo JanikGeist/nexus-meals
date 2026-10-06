@@ -14,6 +14,7 @@ import {
 import type { Response } from "express";
 import {
   ApiBadRequestResponse,
+  ApiParam,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
@@ -26,6 +27,7 @@ import {
   ForwardedIdentityGuard,
   type Identity,
 } from "@janikgeist/nexus-authz";
+import { McpTool } from "@janikgeist/nexus-authz/mcp";
 import { PlanUsage } from "../plan/dto/week-response.dto";
 import { ImageQueryDto } from "./dto/image-query.dto";
 import { QueryRecipesDto } from "./dto/query-recipes.dto";
@@ -60,6 +62,13 @@ export class RecipesController {
     summary: "List the caller's recipes (search, sort, pagination)",
   })
   @ApiOkResponse({ type: RecipePage })
+  @McpTool({
+    name: "recipes",
+    description:
+      "Searches the user's recipe book. q matches the title or any ingredient name (e.g. q=lentils). " +
+      "Returns a page of summaries (id, title, kcal per portion, portions); pass page and pageSize (default 24) for more. " +
+      "Use meals.recipe with an id for ingredients and steps.",
+  })
   list(@CurrentIdentity() identity: Identity, @Query() query: QueryRecipesDto) {
     return this.recipes.list(identity.userId, query);
   }
@@ -68,6 +77,12 @@ export class RecipesController {
   @ApiOperation({ summary: "Get one recipe" })
   @ApiOkResponse({ type: RecipeView })
   @ApiNotFoundResponse()
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "recipe",
+    description:
+      "One of the user's recipes by id: description (Markdown), ingredient lines with amounts and unit codes, ordered steps, kcal per portion.",
+  })
   get(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
     return this.recipes.get(identity.userId, id);
   }
