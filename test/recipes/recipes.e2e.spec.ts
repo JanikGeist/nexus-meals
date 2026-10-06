@@ -97,8 +97,11 @@ describe("Recipes HTTP (e2e)", () => {
       ...VALID,
       ingredients: [{ ingredientId: ONION, amount: "250" }],
     }).expect(400);
-    expect(res.body.message).toEqual([
-      "ingredients.0.unit is required when amount is set",
+    expect(res.body.errors).toEqual([
+      {
+        field: "ingredients[0].amount",
+        message: "unit is required when amount is set",
+      },
     ]);
   });
 
@@ -163,7 +166,7 @@ describe("Recipes HTTP (e2e)", () => {
         ingredients: [{ ingredientId: ONION }, { ingredientId: MY_STOCK }],
       })
       .expect(400);
-    expect(res.body.message).toBe(`Unknown ingredient(s): ${MY_STOCK}`);
+    expect(res.body.detail).toBe(`Unknown ingredient(s): ${MY_STOCK}`);
   });
 
   it("is a 404 for a recipe the caller doesn't own", async () => {

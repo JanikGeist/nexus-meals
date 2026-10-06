@@ -134,6 +134,8 @@ describe("Plan HTTP (e2e)", () => {
       .put("/plan/weeks/2026/41")
       .set(IDENTITY)
       .expect(409);
-    expect(res.body.code).toBe("NO_SLOTS");
+    expect(res.body.type).toBe(
+      "https://nexusofconstructs.de/problems/no-slots",
+    );
   });
 });

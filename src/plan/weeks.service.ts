@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { ProblemException, problemType } from "@janikgeist/nexus-http";
 import type { Prisma } from "@prisma/client";
 import { formatDay } from "../common/date";
 import { isValidIsoWeek, mondayOf, weekDays } from "../common/iso-week";
@@ -104,10 +105,11 @@ export class WeeksService {
     if (existing) return existing.id;
     const { slots } = await this.templates.list(ownerUserId);
     if (slots.length === 0) {
-      throw new ConflictException({
-        statusCode: 409,
-        code: "NO_SLOTS",
-        message: "Set up your meals first",
+      throw new ProblemException({
+        status: 409,
+        type: problemType("no-slots"),
+        title: "No meals set up",
+        detail: "Set up your meals first",
       });
     }
     try {
@@ -156,10 +158,11 @@ export class WeeksService {
       await lockWeek(tx, weekId);
       const count = await tx.planWeekSlot.count({ where: { weekId } });
       if (count >= MAX_SLOTS) {
-        throw new BadRequestException({
-          statusCode: 400,
-          code: "SLOT_LIMIT",
-          message: `At most ${MAX_SLOTS} meals per day`,
+        throw new ProblemException({
+          status: 400,
+          type: problemType("slot-limit"),
+          title: "Too many meals",
+          detail: `At most ${MAX_SLOTS} meals per day`,
         });
       }
       return tx.planWeekSlot.create({
@@ -205,11 +208,12 @@ export class WeeksService {
       await lockWeek(tx, slot.weekId);
       const entries = await tx.planEntry.count({ where: { weekSlotId: id } });
       if (entries > 0 && !force) {
-        throw new ConflictException({
-          statusCode: 409,
-          code: "SLOT_HAS_ENTRIES",
-          message: `This meal has ${entries} planned item(s)`,
-          entries,
+        throw new ProblemException({
+          status: 409,
+          type: problemType("slot-has-entries"),
+          title: "Meal has planned items",
+          detail: `This meal has ${entries} planned item(s)`,
+          extensions: { entries },
         });
       }
       // Entries cascade with the slot.

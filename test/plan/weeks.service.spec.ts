@@ -155,9 +155,9 @@ describe("WeeksService", () => {
       const err = await service
         .materialize(OWNER, 2026, 41)
         .catch((e: unknown) => e);
-      expect(err).toBeInstanceOf(ConflictException);
+      expect((err as ConflictException).getStatus()).toBe(409);
       expect((err as ConflictException).getResponse()).toMatchObject({
-        code: "NO_SLOTS",
+        type: "https://nexusofconstructs.de/problems/no-slots",
       });
     });
   });
@@ -194,7 +194,7 @@ describe("WeeksService", () => {
         .addSlot(OWNER, 2026, 41, { name: "Ninth", kcalTarget: 1 })
         .catch((e: unknown) => e);
       expect((err as BadRequestException).getResponse()).toMatchObject({
-        code: "SLOT_LIMIT",
+        type: "https://nexusofconstructs.de/problems/slot-limit",
       });
     });
 
@@ -220,7 +220,7 @@ describe("WeeksService", () => {
         .deleteSlot(OWNER, S1, false)
         .catch((e: unknown) => e);
       expect((err as ConflictException).getResponse()).toMatchObject({
-        code: "SLOT_HAS_ENTRIES",
+        type: "https://nexusofconstructs.de/problems/slot-has-entries",
         entries: 2,
       });
       expect(prisma.planWeekSlot.delete).not.toHaveBeenCalled();

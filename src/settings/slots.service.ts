@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { ProblemException, problemType } from "@janikgeist/nexus-http";
 import type { Prisma } from "@prisma/client";
 import { isDeadlock, isUniqueViolation } from "../common/prisma-errors";
 import { cleanName, normalizeName } from "../ingredients/ingredient-names";
@@ -45,10 +46,11 @@ export class SlotsService {
     return this.write(async (tx) => {
       const ids = await lockSlots(tx, ownerUserId);
       if (ids.length >= MAX_SLOTS) {
-        throw new BadRequestException({
-          statusCode: 400,
-          code: "SLOT_LIMIT",
-          message: `At most ${MAX_SLOTS} meals per day`,
+        throw new ProblemException({
+          status: 400,
+          type: problemType("slot-limit"),
+          title: "Too many meals",
+          detail: `At most ${MAX_SLOTS} meals per day`,
         });
       }
       return tx.mealSlotTemplate.create({

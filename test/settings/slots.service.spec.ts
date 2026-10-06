@@ -88,9 +88,9 @@ describe("SlotsService", () => {
       const err = await service
         .create(OWNER, { name: "Ninth", kcalTarget: 100 })
         .catch((e: unknown) => e);
-      expect(err).toBeInstanceOf(BadRequestException);
+      expect((err as BadRequestException).getStatus()).toBe(400);
       expect((err as BadRequestException).getResponse()).toMatchObject({
-        code: "SLOT_LIMIT",
+        type: "https://nexusofconstructs.de/problems/slot-limit",
       });
       expect(prisma.mealSlotTemplate.create).not.toHaveBeenCalled();
     });
