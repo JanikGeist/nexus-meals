@@ -98,7 +98,9 @@ describe("Settings slots HTTP (e2e)", () => {
       .set(IDENTITY)
       .send({ name: "Ninth", kcalTarget: 100 })
       .expect(400);
-    expect(res.body.code).toBe("SLOT_LIMIT");
+    expect(res.body.type).toBe(
+      "https://nexusofconstructs.de/problems/slot-limit",
+    );
   });
 
   it("validates the reorder body", async () => {

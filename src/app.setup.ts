@@ -1,6 +1,10 @@
 import { ValidationPipe } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import {
+  ProblemDetailsFilter,
+  problemValidationExceptionFactory,
+} from "@janikgeist/nexus-http";
 
 /** Request bodies above this are rejected with 413. Recipes with long descriptions and many lines outgrow Express' 100 kB default. */
 export const JSON_BODY_LIMIT = "1mb";
@@ -13,11 +17,13 @@ export function configureApp(app: NestExpressApplication): void {
   // Registered before init, so Nest skips its own default JSON parser.
   app.useBodyParser("json", { limit: JSON_BODY_LIMIT });
 
+  app.useGlobalFilters(new ProblemDetailsFilter());
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,
       whitelist: true,
       forbidNonWhitelisted: true,
+      exceptionFactory: problemValidationExceptionFactory,
     }),
   );
 
