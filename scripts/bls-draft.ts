@@ -46,7 +46,6 @@ export function stripRaw(name: string): string {
 // "Ölsamen", "Milchschokolade" and "oilseeds" are not.
 const LIQUID =
   /(saft|milch|öl|essig|sahne|brühe|juice|milk|oil|vinegar|cream|stock)(?!\p{L})/iu;
-/(saft|milch|öl|essig|sahne|brühe|juice|milk|oil|vinegar|cream|stock)/i;
 
 /** A first guess for the curator: liquids in ml, everything else in g. */
 export function suggestUnit(row: BlsRow): "ML" | "G" {
