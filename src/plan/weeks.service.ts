@@ -197,7 +197,7 @@ export class WeeksService {
     );
   }
 
-  /** Without `force`, a slot that holds entries is a 409 SLOT_HAS_ENTRIES. */
+  /** Without `force`, a slot that holds entries is a 409 slot-has-entries problem. */
   async deleteSlot(
     ownerUserId: string,
     id: string,

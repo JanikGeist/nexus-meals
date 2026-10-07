@@ -104,7 +104,9 @@ export class PlanController {
     summary: "Give the week its own copy of the meals (idempotent)",
   })
   @ApiOkResponse({ type: WeekView })
-  @ApiConflictResponse({ description: "No meals set up (code NO_SLOTS)" })
+  @ApiConflictResponse({
+    description: "No meals set up (problem type no-slots)",
+  })
   @WeekParams()
   @McpTool({
     name: "plan_open_week",
@@ -144,8 +146,12 @@ export class PlanController {
   @Post(`${WEEK}/slots`)
   @ApiOperation({ summary: "Add a meal to this week only" })
   @ApiCreatedResponse({ type: WeekSlotView })
-  @ApiBadRequestResponse({ description: "8 meals exist (code SLOT_LIMIT)" })
-  @ApiConflictResponse({ description: "Duplicate name, or NO_SLOTS" })
+  @ApiBadRequestResponse({
+    description: "8 meals exist (problem type slot-limit)",
+  })
+  @ApiConflictResponse({
+    description: "Duplicate name, or no meals set up (problem type no-slots)",
+  })
   addSlot(
     @CurrentIdentity() identity: Identity,
     @Param("isoYear", ParseIntPipe) isoYear: number,
@@ -200,7 +206,9 @@ export class PlanController {
     summary: "Remove a meal from its week (?force=true also deletes entries)",
   })
   @ApiNoContentResponse()
-  @ApiConflictResponse({ description: "Has entries (code SLOT_HAS_ENTRIES)" })
+  @ApiConflictResponse({
+    description: "Has entries (problem type slot-has-entries, with `entries`)",
+  })
   @ApiNotFoundResponse()
   deleteSlot(
     @CurrentIdentity() identity: Identity,

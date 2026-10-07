@@ -56,7 +56,8 @@ export class SlotsController {
   @ApiOperation({ summary: "Add a meal at the end" })
   @ApiCreatedResponse({ type: SlotView })
   @ApiBadRequestResponse({
-    description: "Invalid body, or 8 meals exist already (code SLOT_LIMIT)",
+    description:
+      "Invalid body, or 8 meals exist already (problem type slot-limit)",
   })
   @ApiConflictResponse({ description: "A meal with that name exists" })
   create(@CurrentIdentity() identity: Identity, @Body() dto: CreateSlotDto) {
