@@ -39,9 +39,6 @@ describe("PlanShoppingService", () => {
       fn(prisma)) as never);
     prisma.shoppingList.findUnique.mockResolvedValue({ id: LIST } as never);
     prisma.shoppingLine.findMany.mockResolvedValue([]);
-    let n = 0;
-    prisma.shoppingLine.create.mockImplementation((() =>
-      Promise.resolve({ id: `line-${++n}` })) as never);
     service = new PlanShoppingService(prisma as unknown as PrismaService);
   });
 
@@ -143,6 +140,19 @@ describe("PlanShoppingService", () => {
       prisma.planEntry.findMany.mockResolvedValue(
         ids.map((id, i) => ({ id, day: i + 1, recipe: soup })) as never,
       );
+    type Row = Record<string, unknown>;
+    // What was inserted in one createMany, without the generated id and time.
+    const insertedLines = () =>
+      (prisma.shoppingLine.createMany.mock.calls[0]![0] as { data: Row[] })
+        .data;
+    const createdLines = () =>
+      insertedLines().map(({ id: _id, createdAt: _at, ...line }) => line);
+    const createdSources = () =>
+      (
+        prisma.shoppingLineSource.createMany.mock.calls[0]![0] as {
+          data: Row[];
+        }
+      ).data;
 
     it("acceptance: soup planned once, adjusted to 2 portions → 250 g beef (nothing is marked)", async () => {
       entries(E1);
@@ -150,26 +160,23 @@ describe("PlanShoppingService", () => {
         entryIds: [E1],
         portions: [{ recipeId: SOUP, portions: 2 }],
       });
-      expect(prisma.shoppingLine.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: {
-            listId: LIST,
-            ingredientId: BEEF,
-            dimensionKey: "MASS",
-            quantity: D(250),
-          },
-        }),
-      );
-      expect(prisma.shoppingLineSource.create).toHaveBeenCalledWith({
-        data: {
-          lineId: "line-1",
-          kind: "PLAN",
-          recipeTitle: "Soup",
-          portions: 2,
-          days: "Mon",
-          quantity: D(250),
-          unit: "G",
-        },
+      const lines = insertedLines();
+      expect(lines[0]).toEqual({
+        id: expect.any(String),
+        listId: LIST,
+        ingredientId: BEEF,
+        dimensionKey: "MASS",
+        quantity: D(250),
+        createdAt: expect.any(Date),
+      });
+      expect(createdSources()[0]).toEqual({
+        lineId: lines[0]!.id,
+        kind: "PLAN",
+        recipeTitle: "Soup",
+        portions: 2,
+        days: "Mon",
+        quantity: D(250),
+        unit: "G",
       });
       expect(r).toEqual({ linesAdded: 3, linesMerged: 0 });
       expect(prisma.planEntry.updateMany).not.toHaveBeenCalled();
@@ -182,10 +189,7 @@ describe("PlanShoppingService", () => {
         entryIds: [E1],
         portions: [{ recipeId: SOUP, portions: 1 }],
       });
-      const created = prisma.shoppingLine.create.mock.calls.map(
-        (c) => (c[0] as { data: unknown }).data,
-      );
-      expect(created).toEqual([
+      expect(createdLines()).toEqual([
         {
           listId: LIST,
           ingredientId: BEEF,
@@ -237,7 +241,8 @@ describe("PlanShoppingService", () => {
         portions: [{ recipeId: SOUP, portions: 0 }],
       });
       expect(r).toEqual({ linesAdded: 0, linesMerged: 0 });
-      expect(prisma.shoppingLine.create).not.toHaveBeenCalled();
+      expect(prisma.shoppingLine.createMany).not.toHaveBeenCalled();
+      expect(prisma.shoppingLineSource.createMany).not.toHaveBeenCalled();
     });
 
     it("404s entries that aren't the caller's", async () => {
@@ -292,24 +297,22 @@ describe("PlanShoppingService", () => {
         portions: [],
       });
       expect(r).toEqual({ linesAdded: 2, linesMerged: 0 });
-      expect(
-        prisma.shoppingLine.create.mock.calls.map(
-          (c) => (c[0] as { data: unknown }).data,
-        ),
-      ).toEqual([
+      expect(createdLines()).toEqual([
+        { listId: LIST, text: "Apple (2×)" },
+        { listId: LIST, text: "Coffee" },
+      ]);
+      expect(createdSources()).toEqual([
         {
-          listId: LIST,
-          text: "Apple (2×)",
-          sources: {
-            create: { kind: "PLAN", recipeTitle: "Apple", days: "Mon, Wed" },
-          },
+          lineId: expect.any(String),
+          kind: "PLAN",
+          recipeTitle: "Apple",
+          days: "Mon, Wed",
         },
         {
-          listId: LIST,
-          text: "Coffee",
-          sources: {
-            create: { kind: "PLAN", recipeTitle: "Coffee", days: "Tue" },
-          },
+          lineId: expect.any(String),
+          kind: "PLAN",
+          recipeTitle: "Coffee",
+          days: "Tue",
         },
       ]);
     });
@@ -324,6 +327,84 @@ describe("PlanShoppingService", () => {
         portions: [{ recipeId: SOUP, portions: 2 }],
       });
       expect(r).toEqual({ linesAdded: 4, linesMerged: 0 });
+    });
+
+    it("writes a full week in a few statements, whatever its size", async () => {
+      // 14 recipes of 12 lines each; every recipe also uses the beef, and
+      // recipes 0 and 1 both use ing-0-0, which is already on the list.
+      const recipes = Array.from({ length: 14 }, (_, r) => ({
+        id: `recipe-${r}`,
+        title: `Recipe ${r}`,
+        basePortions: 1,
+        lines: [
+          { ingredientId: BEEF, amount: D(100), unit: "G" },
+          ...Array.from({ length: 11 }, (_, l) => ({
+            ingredientId: r === 1 && l === 10 ? "ing-0-0" : `ing-${r}-${l}`,
+            amount: D(1),
+            unit: "PIECE",
+          })),
+        ],
+      }));
+      prisma.planEntry.findMany.mockResolvedValue(
+        recipes.map((recipe, i) => ({
+          id: `entry-${i}`,
+          day: (i % 7) + 1,
+          oneOffName: null,
+          recipe,
+        })) as never,
+      );
+      prisma.shoppingLine.findMany.mockResolvedValue([
+        {
+          id: "old-onion",
+          ingredientId: "ing-0-0",
+          dimensionKey: "PIECE",
+          quantity: D(2),
+          ticked: false,
+          createdAt: new Date(0),
+        },
+      ] as never);
+      const r = await service.addFromPlan(OWNER, {
+        entryIds: recipes.map((_, i) => `entry-${i}`),
+        portions: recipes.map((x) => ({ recipeId: x.id, portions: 1 })),
+      });
+
+      // Beef merges into the line it created itself; ing-0-0 twice into "old-onion".
+      expect(r).toEqual({ linesAdded: 1 + 14 * 11 - 2, linesMerged: 13 + 2 });
+      expect(prisma.shoppingLine.createMany).toHaveBeenCalledTimes(1);
+      expect(prisma.shoppingLineSource.createMany).toHaveBeenCalledTimes(1);
+      expect(prisma.shoppingLine.create).not.toHaveBeenCalled();
+      expect(prisma.shoppingLineSource.create).not.toHaveBeenCalled();
+      expect(prisma.shoppingLine.update).toHaveBeenCalledTimes(1);
+      expect(prisma.shoppingLine.update).toHaveBeenCalledWith({
+        where: { id: "old-onion" },
+        data: { dimensionKey: "PIECE", quantity: D(4) },
+      });
+
+      const lines = insertedLines();
+      expect(lines).toHaveLength(153);
+      const beef = lines.filter((l) => l.ingredientId === BEEF);
+      expect(beef).toHaveLength(1);
+      expect(beef[0]!.quantity).toEqual(D(1400));
+      // Ascending times keep the order they were added in.
+      const times = lines.map((l) => (l.createdAt as Date).getTime());
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+      expect(new Set(times).size).toBe(times.length);
+      // Every recipe line keeps its own source, on the line it landed on.
+      const sources = createdSources();
+      expect(sources).toHaveLength(14 * 12);
+      expect(sources.filter((s) => s.lineId === beef[0]!.id)).toHaveLength(14);
+      expect(sources.filter((s) => s.lineId === "old-onion")).toHaveLength(2);
+    });
+
+    it("runs in a transaction with more room than Prisma's 5 s default", async () => {
+      entries(E1);
+      await service.addFromPlan(OWNER, {
+        entryIds: [E1],
+        portions: [{ recipeId: SOUP, portions: 1 }],
+      });
+      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        timeout: 15_000,
+      });
     });
   });
 });

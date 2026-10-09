@@ -16,11 +16,13 @@ import type {
   PlanCandidatesQueryDto,
 } from "./dto/plan-shopping.dto";
 import { ITEM_TEXT_MAX_LENGTH } from "./dto/shopping.dto";
-import { addContribution, ensureList, loadLineStates, lockList } from "./store";
+import { ensureList, ListBatch, loadLineStates, lockList } from "./store";
 
 type Tx = Prisma.TransactionClient;
 
 const DEADLOCK_RETRIES = 2;
+// A full week is a few batched statements; this is headroom on a busy VPS.
+const TRANSACTION_TIMEOUT_MS = 15_000;
 const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** "Mon, Wed" for days 1 and 3, in week order. */
@@ -185,7 +187,7 @@ export class PlanShoppingService {
     const listId = await ensureList(this.prisma, ownerUserId);
     return this.write(async (tx) => {
       await lockList(tx, listId);
-      let lines = await loadLineStates(tx, listId);
+      const batch = new ListBatch(listId, await loadLineStates(tx, listId));
       let linesAdded = 0;
       let linesMerged = 0;
       for (const recipe of recipes.values()) {
@@ -202,10 +204,7 @@ export class PlanShoppingService {
             line.amount && unit
               ? line.amount.mul(factor).toDecimalPlaces(3)
               : null;
-          const result = await addContribution(
-            tx,
-            listId,
-            lines,
+          const { created } = batch.add(
             { ingredientId: line.ingredientId, amount, unit },
             {
               kind: "PLAN",
@@ -216,8 +215,7 @@ export class PlanShoppingService {
               unit: amount ? unit : null,
             },
           );
-          lines = result.lines;
-          if (result.created) linesAdded++;
+          if (created) linesAdded++;
           else linesMerged++;
         }
       }
@@ -226,21 +224,14 @@ export class PlanShoppingService {
           o.days.length > 1 ? `${o.name} (${o.days.length}×)` : o.name
         ).slice(0, ITEM_TEXT_MAX_LENGTH);
         // Free text never merges: adding again gives another line.
-        await tx.shoppingLine.create({
-          data: {
-            listId,
-            text,
-            sources: {
-              create: {
-                kind: "PLAN",
-                recipeTitle: o.name.slice(0, 200),
-                days: dayLabels(o.days),
-              },
-            },
-          },
+        batch.addText(text, {
+          kind: "PLAN",
+          recipeTitle: o.name.slice(0, 200),
+          days: dayLabels(o.days),
         });
         linesAdded++;
       }
+      await batch.write(tx);
       return { linesAdded, linesMerged };
     });
   }
@@ -248,7 +239,9 @@ export class PlanShoppingService {
   private async write<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await this.prisma.$transaction(fn);
+        return await this.prisma.$transaction(fn, {
+          timeout: TRANSACTION_TIMEOUT_MS,
+        });
       } catch (err) {
         if (isDeadlock(err) && attempt < DEADLOCK_RETRIES) continue;
         throw err;
