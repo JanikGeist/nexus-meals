@@ -7,9 +7,8 @@ import {
 const ID = "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1";
 
 describe("FilesClient", () => {
-  const tokens = {
-    authHeader: () => ({ authorization: "Bearer t" }),
-  } as unknown as DelegationTokenService;
+  const authHeader = jest.fn(() => ({ authorization: "Bearer t" }));
+  const tokens = { authHeader } as unknown as DelegationTokenService;
   const client = new FilesClient(tokens);
   let fetchMock: jest.SpyInstance;
 
@@ -39,6 +38,22 @@ describe("FilesClient", () => {
     expect((fetchMock.mock.calls[0]![1] as RequestInit).headers).toEqual({
       authorization: "Bearer t",
     });
+  });
+
+  it("addresses every token to nexus-files", async () => {
+    fetchMock.mockImplementation(
+      async () =>
+        new Response("{}", {
+          status: 200,
+          headers: { "content-type": "image/webp" },
+        }),
+    );
+    await client.describe(ID).catch(() => undefined);
+    await client.stream(ID, "full").catch(() => undefined);
+    expect(authHeader.mock.calls.length).toBeGreaterThanOrEqual(2);
+    for (const call of authHeader.mock.calls as unknown[][]) {
+      expect(call[0]).toBe("nexus-files");
+    }
   });
 
   it("returns null for a missing file and throws FilesUnavailableError otherwise", async () => {
