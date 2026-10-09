@@ -330,7 +330,8 @@ describe("PlanShoppingService", () => {
     });
 
     it("writes a full week in a few statements, whatever its size", async () => {
-      // 14 recipes of 12 lines each; every recipe also uses the beef.
+      // 14 recipes of 12 lines each; every recipe also uses the beef, and
+      // recipes 0 and 1 both use ing-0-0, which is already on the list.
       const recipes = Array.from({ length: 14 }, (_, r) => ({
         id: `recipe-${r}`,
         title: `Recipe ${r}`,
@@ -338,7 +339,7 @@ describe("PlanShoppingService", () => {
         lines: [
           { ingredientId: BEEF, amount: D(100), unit: "G" },
           ...Array.from({ length: 11 }, (_, l) => ({
-            ingredientId: `ing-${r}-${l}`,
+            ingredientId: r === 1 && l === 10 ? "ing-0-0" : `ing-${r}-${l}`,
             amount: D(1),
             unit: "PIECE",
           })),
@@ -367,8 +368,8 @@ describe("PlanShoppingService", () => {
         portions: recipes.map((x) => ({ recipeId: x.id, portions: 1 })),
       });
 
-      // Beef merges into the line it created itself; ing-0-0 into "old-onion".
-      expect(r).toEqual({ linesAdded: 1 + 14 * 11 - 1, linesMerged: 13 + 1 });
+      // Beef merges into the line it created itself; ing-0-0 twice into "old-onion".
+      expect(r).toEqual({ linesAdded: 1 + 14 * 11 - 2, linesMerged: 13 + 2 });
       expect(prisma.shoppingLine.createMany).toHaveBeenCalledTimes(1);
       expect(prisma.shoppingLineSource.createMany).toHaveBeenCalledTimes(1);
       expect(prisma.shoppingLine.create).not.toHaveBeenCalled();
@@ -376,11 +377,11 @@ describe("PlanShoppingService", () => {
       expect(prisma.shoppingLine.update).toHaveBeenCalledTimes(1);
       expect(prisma.shoppingLine.update).toHaveBeenCalledWith({
         where: { id: "old-onion" },
-        data: { dimensionKey: "PIECE", quantity: D(3) },
+        data: { dimensionKey: "PIECE", quantity: D(4) },
       });
 
       const lines = insertedLines();
-      expect(lines).toHaveLength(154);
+      expect(lines).toHaveLength(153);
       const beef = lines.filter((l) => l.ingredientId === BEEF);
       expect(beef).toHaveLength(1);
       expect(beef[0]!.quantity).toEqual(D(1400));
@@ -392,6 +393,7 @@ describe("PlanShoppingService", () => {
       const sources = createdSources();
       expect(sources).toHaveLength(14 * 12);
       expect(sources.filter((s) => s.lineId === beef[0]!.id)).toHaveLength(14);
+      expect(sources.filter((s) => s.lineId === "old-onion")).toHaveLength(2);
     });
 
     it("runs in a transaction with more room than Prisma's 5 s default", async () => {
