@@ -98,8 +98,8 @@ describe("ShoppingService", () => {
         where: { id: "old" },
         data: { dimensionKey: "MASS", quantity: D(500) },
       });
-      expect(prisma.shoppingLineSource.create).toHaveBeenCalledWith({
-        data: { lineId: "old", kind: "OWN", quantity: D("0.2"), unit: "KG" },
+      expect(prisma.shoppingLineSource.createMany).toHaveBeenCalledWith({
+        data: [{ lineId: "old", kind: "OWN", quantity: D("0.2"), unit: "KG" }],
       });
     });
 
@@ -174,16 +174,18 @@ describe("ShoppingService", () => {
       expect(prisma.shoppingLine.delete).toHaveBeenCalledWith({
         where: { id: LINE },
       });
-      expect(prisma.shoppingLine.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: {
+      expect(prisma.shoppingLine.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            id: expect.any(String),
             listId: LIST,
             ingredientId: ONION,
             dimensionKey: "PIECE",
             quantity: D(2),
+            createdAt: expect.any(Date),
           },
-        }),
-      );
+        ],
+      });
     });
 
     it("won't change the amount of a line with planned meals", async () => {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { isUniqueViolation } from "../common/prisma-errors";
 import {
@@ -68,8 +69,90 @@ export function loadLineStates(tx: Tx, listId: string): Promise<LineState[]> {
 }
 
 /**
+ * A batch of additions to one locked list. The merges are planned in memory
+ * (see merge.ts) and written by `write` in a few statements, whatever the
+ * size: one insert for the new lines, one for all sources, and one update per
+ * existing line that changed. New lines get ascending `createdAt`, 1 ms
+ * apart, so the list shows them in the order they were added.
+ */
+export class ListBatch {
+  private readonly created = new Map<string, NewLine>();
+  private readonly updated = new Map<string, LineChange>();
+  private readonly sources: (SourceData & { lineId: string })[] = [];
+
+  constructor(
+    private readonly listId: string,
+    private lines: LineState[],
+    private readonly now = new Date(),
+  ) {}
+
+  /** Merges one contribution; returns the line it landed on. */
+  add(
+    c: Contribution,
+    source: SourceData,
+  ): { lineId: string; created: boolean } {
+    const plan = planMerge(this.lines, c);
+    let lineId: string;
+    if (plan.kind === "create") {
+      lineId = randomUUID();
+      this.created.set(lineId, {
+        ingredientId: c.ingredientId,
+        dimensionKey: plan.dimensionKey,
+        quantity: plan.quantity,
+      });
+    } else {
+      lineId = plan.lineId;
+      const change = {
+        dimensionKey: plan.dimensionKey,
+        quantity: plan.quantity,
+      };
+      const fresh = this.created.get(lineId);
+      if (fresh) Object.assign(fresh, change);
+      else this.updated.set(lineId, change);
+    }
+    this.sources.push({ lineId, ...source });
+    this.lines = applyPlan(this.lines, c, plan, lineId, this.now);
+    return { lineId, created: plan.kind === "create" };
+  }
+
+  /** A free-text line: never merges, adding again gives another line. */
+  addText(text: string, source: SourceData): void {
+    const lineId = randomUUID();
+    this.created.set(lineId, { text });
+    this.sources.push({ lineId, ...source });
+  }
+
+  async write(tx: Tx): Promise<void> {
+    if (this.created.size > 0) {
+      const start = this.now.getTime();
+      await tx.shoppingLine.createMany({
+        data: [...this.created].map(([id, line], i) => ({
+          id,
+          listId: this.listId,
+          ...line,
+          createdAt: new Date(start + i),
+        })),
+      });
+    }
+    for (const [id, data] of this.updated) {
+      await tx.shoppingLine.update({ where: { id }, data });
+    }
+    if (this.sources.length > 0) {
+      await tx.shoppingLineSource.createMany({ data: this.sources });
+    }
+  }
+}
+
+interface LineChange {
+  dimensionKey: string;
+  quantity: Prisma.Decimal | null;
+}
+
+type NewLine = ({ ingredientId: string } & LineChange) | { text: string };
+
+/**
  * Merges one contribution into the list (see merge.ts) and records its
- * source. Returns the updated in-memory lines and whether a line was created.
+ * source. Returns the line it landed on and whether it was created.
  */
 export async function addContribution(
   tx: Tx,
@@ -77,34 +160,11 @@ export async function addContribution(
   lines: LineState[],
   c: Contribution,
   source: SourceData,
-): Promise<{ lines: LineState[]; lineId: string; created: boolean }> {
-  const plan = planMerge(lines, c);
-  let lineId: string;
-  if (plan.kind === "update") {
-    await tx.shoppingLine.update({
-      where: { id: plan.lineId },
-      data: { dimensionKey: plan.dimensionKey, quantity: plan.quantity },
-    });
-    lineId = plan.lineId;
-  } else {
-    lineId = (
-      await tx.shoppingLine.create({
-        data: {
-          listId,
-          ingredientId: c.ingredientId,
-          dimensionKey: plan.dimensionKey,
-          quantity: plan.quantity,
-        },
-        select: { id: true },
-      })
-    ).id;
-  }
-  await tx.shoppingLineSource.create({ data: { lineId, ...source } });
-  return {
-    lines: applyPlan(lines, c, plan, lineId, new Date()),
-    lineId,
-    created: plan.kind === "create",
-  };
+): Promise<{ lineId: string; created: boolean }> {
+  const batch = new ListBatch(listId, lines);
+  const result = batch.add(c, source);
+  await batch.write(tx);
+  return result;
 }
 
 /**
