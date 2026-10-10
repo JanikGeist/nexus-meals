@@ -2,9 +2,11 @@ import { ValidationPipe } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import {
+  applyRuntimeDefaults,
   ProblemDetailsFilter,
   problemValidationExceptionFactory,
 } from "@janikgeist/nexus-http";
+import { setupOpenApi } from "@janikgeist/nexus-http/swagger";
 
 /** Request bodies above this are rejected with 413. Recipes with long descriptions and many lines outgrow Express' 100 kB default. */
 export const JSON_BODY_LIMIT = "1mb";
@@ -14,6 +16,7 @@ export const JSON_BODY_LIMIT = "1mb";
  * run against the same pipeline as production.
  */
 export function configureApp(app: NestExpressApplication): void {
+  applyRuntimeDefaults(app);
   // Registered before init, so Nest skips its own default JSON parser.
   app.useBodyParser("json", { limit: JSON_BODY_LIMIT });
 
@@ -35,8 +38,5 @@ export function configureApp(app: NestExpressApplication): void {
     .setVersion("1.0")
     .addServer("/api/meals")
     .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup("docs", app, document, {
-    jsonDocumentUrl: "openapi.json",
-  });
+  setupOpenApi(app, SwaggerModule.createDocument(app, swaggerConfig));
 }
