@@ -8,13 +8,22 @@ import { Readable } from "stream";
 import { FilesClient } from "../../src/files/files.client";
 import { PrismaService } from "../../src/prisma/prisma.service";
 import { MY_STOCK, ONION, OWNER, RECIPE_ID, recipeRow } from "./fixtures";
+import { OIDC_CONFIG } from "@janikgeist/nexus-authz";
+import { createTestOidc, type TestOidc } from "@janikgeist/nexus-authz/testing";
 
-const IDENTITY = {
-  "x-auth-request-user": OWNER,
-  "x-auth-request-email": "u@example.com",
-  "x-auth-request-preferred-username": "u",
-  "x-auth-request-groups": "[]",
-};
+let IDENTITY: Record<string, string>;
+let oidc: TestOidc;
+
+// Signed by a local test issuer, verified for real by the guard (TKT-126).
+beforeAll(async () => {
+  oidc = await createTestOidc();
+  IDENTITY = await oidc.headers({
+    userId: OWNER,
+    email: "u@example.com",
+    username: "u",
+    roles: ["ROLE_USER"],
+  });
+});
 
 const VALID = {
   title: "Onion soup",
@@ -37,6 +46,8 @@ describe("Recipes HTTP (e2e)", () => {
       .useValue(prisma)
       .overrideProvider(FilesClient)
       .useValue(files)
+      .overrideProvider(OIDC_CONFIG)
+      .useValue(oidc.config)
       .compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);

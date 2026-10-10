@@ -5,13 +5,22 @@ import request = require("supertest");
 import { AppModule } from "../../src/app.module";
 import { configureApp } from "../../src/app.setup";
 import { PrismaService } from "../../src/prisma/prisma.service";
+import { OIDC_CONFIG } from "@janikgeist/nexus-authz";
+import { createTestOidc, type TestOidc } from "@janikgeist/nexus-authz/testing";
 
-const IDENTITY = {
-  "x-auth-request-user": "sub-owner",
-  "x-auth-request-email": "u@example.com",
-  "x-auth-request-preferred-username": "u",
-  "x-auth-request-groups": "[]",
-};
+let IDENTITY: Record<string, string>;
+let oidc: TestOidc;
+
+// Signed by a local test issuer, verified for real by the guard (TKT-126).
+beforeAll(async () => {
+  oidc = await createTestOidc();
+  IDENTITY = await oidc.headers({
+    userId: "sub-owner",
+    email: "u@example.com",
+    username: "u",
+    roles: ["ROLE_USER"],
+  });
+});
 const ONION = "11111111-1111-4111-8111-111111111111";
 
 describe("Shopping HTTP (e2e)", () => {
@@ -23,6 +32,8 @@ describe("Shopping HTTP (e2e)", () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
       .useValue(prisma)
+      .overrideProvider(OIDC_CONFIG)
+      .useValue(oidc.config)
       .compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
