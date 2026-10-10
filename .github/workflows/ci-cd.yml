@@ -32,7 +32,7 @@ jobs:
     permissions:
       packages: read
     with:
-      # Migrations run in the container's start command.
+      # Migrations run once, as a one-off container with the new image, before up -d.
       commands: |
         docker compose -f docker-compose.yml build --no-cache
         docker compose -f docker-compose.yml run --rm --no-deps nexus-meals sh -c "npx prisma migrate deploy && node dist/src/seed/seed-ingredients.js"

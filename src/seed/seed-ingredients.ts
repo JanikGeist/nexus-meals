@@ -5,7 +5,7 @@ import { seedIngredients, validateSeedEntries } from "./ingredient-seed";
 
 /**
  * Seeds the global ingredient catalog from the BLS mapping file. Runs in the
- * container CMD after `prisma migrate deploy` and before the app starts:
+ * deploy's one-off container after `prisma migrate deploy`, before the app starts:
  * `node dist/src/seed/seed-ingredients.js [path]`. A broken mapping file
  * fails the start, so it can't silently ship an empty catalog.
  */
