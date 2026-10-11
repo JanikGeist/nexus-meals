@@ -19,7 +19,7 @@ import { UserCleanupConsumer } from "./users/user-cleanup.consumer";
 @Module({
   imports: [
     PrismaModule,
-    AuthzModule.forRoot({ serviceName: "nexus-meals" }),
+    AuthzModule.forRoot({ serviceName: "nexus-meals", callsServices: true }),
     MessagingModule.forRoot({
       serviceName: "meals",
       outbox: {

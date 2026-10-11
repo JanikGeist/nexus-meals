@@ -19,7 +19,7 @@ import { UnitsController } from "../src/units/units.controller";
 
 // nexus-mcp turns every @McpTool route into a tool for AI clients. This fails
 // CI on admin/internal routes, unconstrained path params, write tools with the
-// read scope and tools behind AdminGuard/DelegationGuard.
+// read scope and tools behind AdminGuard/ServiceTokenGuard.
 describe("MCP tools", () => {
   let app: INestApplication;
   let document: OpenApiDocumentLike;
