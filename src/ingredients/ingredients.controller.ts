@@ -3,12 +3,12 @@ import {
   Controller,
   Delete,
   Get,
-  Param,
   Patch,
   Post,
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { UuidParam } from "@janikgeist/nexus-http";
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -40,8 +40,7 @@ import {
 import { IngredientsService } from "./ingredients.service";
 
 // Ingredient ids are UUIDs; `mine` and anything else is never captured as one.
-export const ID =
-  ":id([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
+export const ID = ":id";
 
 @ApiTags("ingredients")
 @Controller("ingredients")
@@ -107,7 +106,7 @@ export class IngredientsController {
   })
   update(
     @CurrentIdentity() identity: Identity,
-    @Param("id") id: string,
+    @UuidParam("id") id: string,
     @Body() dto: UpdatePrivateIngredientDto,
   ) {
     return this.ingredients.updatePrivate(identity.userId, id, dto);
@@ -117,7 +116,7 @@ export class IngredientsController {
   @ApiOperation({ summary: "Own recipes that use an own private ingredient" })
   @ApiOkResponse({ type: [IngredientUsage] })
   @ApiNotFoundResponse({ description: "Not one of your private ingredients" })
-  usage(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
+  usage(@CurrentIdentity() identity: Identity, @UuidParam("id") id: string) {
     return this.ingredients.usage(identity.userId, id);
   }
 
@@ -127,7 +126,7 @@ export class IngredientsController {
   })
   @ApiOkResponse({ type: RemovedFromRecipes })
   @ApiNotFoundResponse({ description: "Not one of your private ingredients" })
-  delete(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
+  delete(@CurrentIdentity() identity: Identity, @UuidParam("id") id: string) {
     return this.ingredients.deletePrivate(identity.userId, id);
   }
 
@@ -143,7 +142,7 @@ export class IngredientsController {
   @ApiNotFoundResponse({ description: "Not one of your private ingredients" })
   replace(
     @CurrentIdentity() identity: Identity,
-    @Param("id") id: string,
+    @UuidParam("id") id: string,
     @Body() dto: ReplaceIngredientDto,
   ) {
     return this.ingredients.replaceWithGlobal(

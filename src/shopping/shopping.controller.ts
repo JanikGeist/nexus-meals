@@ -4,12 +4,12 @@ import {
   Delete,
   Get,
   HttpCode,
-  Param,
   Patch,
   Post,
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { UuidParam } from "@janikgeist/nexus-http";
 import {
   ApiBadRequestResponse,
   ApiParam,
@@ -43,8 +43,7 @@ import { PlanShoppingService } from "./plan-shopping.service";
 import { ShoppingService } from "./shopping.service";
 
 // Line ids are UUIDs; anything else is a 404 rather than a database lookup.
-const ID =
-  ":id([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
+const ID = ":id";
 
 @ApiTags("shopping")
 @Controller("shopping")
@@ -129,7 +128,7 @@ export class ShoppingController {
   })
   updateLine(
     @CurrentIdentity() identity: Identity,
-    @Param("id") id: string,
+    @UuidParam("id") id: string,
     @Body() dto: UpdateLineDto,
   ) {
     return this.shopping.updateLine(identity.userId, id, dto);
@@ -140,7 +139,10 @@ export class ShoppingController {
   @ApiOperation({ summary: "Remove a line" })
   @ApiNoContentResponse()
   @ApiNotFoundResponse()
-  deleteLine(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
+  deleteLine(
+    @CurrentIdentity() identity: Identity,
+    @UuidParam("id") id: string,
+  ) {
     return this.shopping.deleteLine(identity.userId, id);
   }
 

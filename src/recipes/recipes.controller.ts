@@ -4,7 +4,6 @@ import {
   Delete,
   Get,
   HttpCode,
-  Param,
   Patch,
   Post,
   Put,
@@ -12,6 +11,7 @@ import {
   Res,
   UseGuards,
 } from "@nestjs/common";
+import { UuidParam } from "@janikgeist/nexus-http";
 import type { Response } from "express";
 import {
   ApiBadRequestResponse,
@@ -38,8 +38,7 @@ import { UpdateRecipeDto } from "./dto/update-recipe.dto";
 import { RecipesService } from "./recipes.service";
 
 // Recipe ids are UUIDs; anything else is a 404 rather than a database lookup.
-const ID =
-  ":id([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
+const ID = ":id";
 
 @ApiTags("recipes")
 @Controller("recipes")
@@ -94,7 +93,7 @@ export class RecipesController {
     description:
       "One of the user's recipes by id: description (Markdown), ingredient lines with amounts and unit codes, ordered steps, kcal per portion.",
   })
-  get(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
+  get(@CurrentIdentity() identity: Identity, @UuidParam("id") id: string) {
     return this.recipes.get(identity.userId, id);
   }
 
@@ -108,7 +107,7 @@ export class RecipesController {
   })
   async image(
     @CurrentIdentity() identity: Identity,
-    @Param("id") id: string,
+    @UuidParam("id") id: string,
     @Query() query: ImageQueryDto,
     @Res() res: Response,
   ) {
@@ -141,7 +140,7 @@ export class RecipesController {
   @ApiNotFoundResponse()
   replace(
     @CurrentIdentity() identity: Identity,
-    @Param("id") id: string,
+    @UuidParam("id") id: string,
     @Body() dto: SaveRecipeDto,
   ) {
     return this.recipes.replace(identity.userId, id, dto);
@@ -171,7 +170,7 @@ export class RecipesController {
   })
   update(
     @CurrentIdentity() identity: Identity,
-    @Param("id") id: string,
+    @UuidParam("id") id: string,
     @Body() dto: UpdateRecipeDto,
   ) {
     return this.recipes.update(identity.userId, id, dto);
@@ -206,7 +205,7 @@ export class RecipesController {
     destructiveHint: true,
     idempotentHint: true,
   })
-  delete(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
+  delete(@CurrentIdentity() identity: Identity, @UuidParam("id") id: string) {
     return this.recipes.delete(identity.userId, id);
   }
 
@@ -222,7 +221,10 @@ export class RecipesController {
     description:
       "How many of the user's meal plan entries use a recipe (they become one-off items if it is deleted).",
   })
-  planUsage(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
+  planUsage(
+    @CurrentIdentity() identity: Identity,
+    @UuidParam("id") id: string,
+  ) {
     return this.recipes.planUsage(identity.userId, id);
   }
 
@@ -230,7 +232,10 @@ export class RecipesController {
   @ApiOperation({ summary: 'Copy a recipe as "<title> (copy)"' })
   @ApiCreatedResponse({ type: RecipeView })
   @ApiNotFoundResponse()
-  duplicate(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
+  duplicate(
+    @CurrentIdentity() identity: Identity,
+    @UuidParam("id") id: string,
+  ) {
     return this.recipes.duplicate(identity.userId, id);
   }
 }
