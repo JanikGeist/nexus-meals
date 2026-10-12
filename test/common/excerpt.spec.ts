@@ -41,4 +41,20 @@ describe("excerpt", () => {
   it("keeps short text as is", () => {
     expect(excerpt("Kurz und gut.")).toBe("Kurz und gut.");
   });
+
+  it("still finds links and images split by other brackets", () => {
+    expect(excerpt("[[a](x) <<b> c")).toBe("[a < c");
+  });
+
+  // The audit's input (TKT-128): a description at the DTO maximum made of one
+  // unterminated character took 1.37 s.
+  it.each(["<", "[", "![", "[a]("])(
+    "returns in milliseconds for 20,000 characters of %j",
+    (chunk) => {
+      const input = chunk.repeat(Math.ceil(20_000 / chunk.length));
+      const started = performance.now();
+      excerpt(input);
+      expect(performance.now() - started).toBeLessThan(50);
+    },
+  );
 });
