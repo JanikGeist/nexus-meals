@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { ProblemException, problemType } from "@janikgeist/nexus-http";
 import type { Ingredient, IngredientName, Prisma } from "@prisma/client";
 import { escapeLike } from "../common/like";
 import { isUniqueViolation } from "../common/prisma-errors";
@@ -32,6 +33,8 @@ import {
 export const DEFAULT_SEARCH_LIMIT = 20;
 /** Rows fetched before ranking; above the size of the curated catalog. */
 const SEARCH_CANDIDATES = 500;
+/** Private ingredients per user (TKT-128). */
+export const MAX_PRIVATE_INGREDIENTS = 500;
 
 type WithNames = Ingredient & { names: IngredientName[] };
 
@@ -109,6 +112,19 @@ export class IngredientsService {
     userId: string,
     dto: CreatePrivateIngredientDto,
   ): Promise<PrivateIngredientView> {
+    // Counted without a lock: parallel creates can pass the cap by a few,
+    // which is fine for a guard against unbounded growth.
+    const owned = await this.prisma.ingredient.count({
+      where: { ownerUserId: userId },
+    });
+    if (owned >= MAX_PRIVATE_INGREDIENTS) {
+      throw new ProblemException({
+        status: 400,
+        type: problemType("ingredient-limit"),
+        title: "Too many own ingredients",
+        detail: `At most ${MAX_PRIVATE_INGREDIENTS} own ingredients; delete unused ones or use the catalog`,
+      });
+    }
     try {
       const ingredient = await this.prisma.ingredient.create({
         data: {

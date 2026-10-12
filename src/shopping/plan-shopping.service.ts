@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { ProblemException, problemType } from "@janikgeist/nexus-http";
 import { Prisma } from "@prisma/client";
 import { isValidIsoWeek } from "../common/iso-week";
 import { cleanName, normalizeName } from "../ingredients/ingredient-names";
@@ -21,6 +22,8 @@ import { ensureList, ListBatch, loadLineStates, lockList } from "./store";
 type Tx = Prisma.TransactionClient;
 
 const DEADLOCK_RETRIES = 2;
+/** Recipe lines plus one-off groups one add-from-plan may merge (TKT-128). */
+export const MAX_CONTRIBUTIONS = 2_000;
 // A full week is a few batched statements; this is headroom on a busy VPS.
 const TRANSACTION_TIMEOUT_MS = 15_000;
 const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -182,6 +185,19 @@ export class PlanShoppingService {
       if (!recipes.has(id)) {
         throw new BadRequestException(`Recipe ${id} is not among the entries`);
       }
+    }
+
+    let contributions = oneOffs.size;
+    for (const recipe of recipes.values()) {
+      if (portions.get(recipe.id) !== 0) contributions += recipe.lines.length;
+    }
+    if (contributions > MAX_CONTRIBUTIONS) {
+      throw new ProblemException({
+        status: 400,
+        type: problemType("shopping-batch-limit"),
+        title: "Too many items at once",
+        detail: `At most ${MAX_CONTRIBUTIONS} ingredient lines per request; add fewer plan entries at a time`,
+      });
     }
 
     const listId = await ensureList(this.prisma, ownerUserId);

@@ -3,10 +3,15 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { ProblemException, problemType } from "@janikgeist/nexus-http";
 import type { Prisma } from "@prisma/client";
 import { isDeadlock } from "../common/prisma-errors";
 import { PrismaService } from "../prisma/prisma.service";
-import type { CreateEntryDto, UpdateEntryDto } from "./dto/plan.dto";
+import {
+  MAX_CELL_ENTRIES,
+  type CreateEntryDto,
+  type UpdateEntryDto,
+} from "./dto/plan.dto";
 import type { PlanEntryView } from "./dto/week-response.dto";
 import { lockWeek, ownedWeekSlot, renumber } from "./plan-access";
 import { toEntryView } from "./week-view";
@@ -73,6 +78,7 @@ export class EntriesService {
       const position = await tx.planEntry.count({
         where: { weekSlotId: slot.id, day: dto.day },
       });
+      if (position >= MAX_CELL_ENTRIES) throw cellFull();
       const row = await tx.planEntry.create({
         data: {
           weekSlotId: slot.id,
@@ -171,6 +177,7 @@ export class EntriesService {
     const target = (await this.cell(tx, slotId, day)).filter(
       (eid) => eid !== entry.id,
     );
+    if (!sameCell && target.length >= MAX_CELL_ENTRIES) throw cellFull();
     const at = Math.min(position ?? target.length, target.length);
     target.splice(at, 0, entry.id);
     await renumber(target, (eid, p) =>
@@ -233,4 +240,13 @@ export class EntriesService {
       }
     }
   }
+}
+
+function cellFull(): ProblemException {
+  return new ProblemException({
+    status: 400,
+    type: problemType("entry-limit"),
+    title: "Too many entries",
+    detail: `At most ${MAX_CELL_ENTRIES} entries per meal and day`,
+  });
 }
