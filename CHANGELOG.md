@@ -1,0 +1,95 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Published under the Apache License 2.0, with NOTICE, SECURITY.md, CONTRIBUTING.md, a README and this changelog
+- Limits: 500 shopping list lines, 500 own ingredients, 20 entries per meal and day, 2,000 ingredient lines per add-from-plan, each with its own problem type
+
+### Changed
+
+- Calls to other services use Keycloak service-account tokens with one audience per target, instead of a shared HMAC secret
+- NestJS 11 on Express 5
+- The container runs as a non-root user with tini, a healthcheck and no capabilities; migrations run once as a one-off container, not on start
+- Joins `nexus-edge` and its own backend network instead of the flat `nexus-net`
+- CI runs the shared workflows from nexus-packages, with a blocking dependency audit
+
+### Fixed
+
+- Recipe excerpts use linear patterns: a description with many unterminated brackets no longer takes seconds
+
+### Security
+
+- Every user request is authenticated by verifying the Keycloak access token Traefik passes on (`X-Auth-Request-Access-Token`) against the realm's keys, instead of trusting the forwarded headers
+
+## [1.5.1] - 2026-10-09
+
+### Fixed
+
+- Batch the shopping list writes of add-from-plan
+
+## [1.5.0] - 2026-10-08
+
+### Added
+
+- RFC 9457 Problem Details for every error
+
+### Changed
+
+- Lint, format and tsconfig from the shared preset
+
+## [1.4.0] - 2026-10-06
+
+### Added
+
+- Delete a recipe from a chat after the user's approval
+
+## [1.3.0] - 2026-10-06
+
+### Added
+
+- Recipes, week plan and shopping list as MCP tools
+- Save and edit recipes from a chat
+
+## [1.2.0] - 2026-10-03
+
+### Added
+
+- : continuous shopping list
+- : add planned meals to the shopping list
+
+## [1.1.0] - 2026-10-03
+
+### Added
+
+- : meal slot templates with kcal targets
+- : week plan with entries, totals and budget status
+- : recipe suggestions that fit what a meal can still take
+- : recipe search ranks title matches first
+
+## [1.0.0] - 2026-10-03
+
+### Added
+
+- Initial release
+- Nexus-meals service skeleton
+- Ingredient catalog model, unit codes and BLS seed
+- Recipe API
+- Ingredient API and admin catalog
+- Curated ingredient catalog and curation helper
+- Recipe cover image
+- Description excerpt on recipe list items
+
+[Unreleased]: https://github.com/JanikGeist/nexus-meals/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/JanikGeist/nexus-meals/compare/v1.5.0...v1.5.1
+[1.5.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/JanikGeist/nexus-meals/releases/tag/v1.0.0
