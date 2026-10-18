@@ -48,7 +48,7 @@ export class FilesClient {
     let res: Response;
     try {
       res = await fetch(`${FILES_URL}/internal/files/${fileId}`, {
-        headers: this.tokens.authHeader(),
+        headers: this.tokens.authHeader("nexus-files"),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (err) {
@@ -85,7 +85,7 @@ export class FilesClient {
     let res: Response;
     try {
       res = await fetch(`${FILES_URL}/internal/files/${fileId}/${path}`, {
-        headers: this.tokens.authHeader(),
+        headers: this.tokens.authHeader("nexus-files"),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (err) {

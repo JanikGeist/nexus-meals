@@ -5,15 +5,23 @@ import request = require("supertest");
 import { AppModule } from "../../src/app.module";
 import { configureApp } from "../../src/app.setup";
 import { PrismaService } from "../../src/prisma/prisma.service";
+import { OIDC_CONFIG } from "@janikgeist/nexus-authz";
+import { createTestOidc, type TestOidc } from "@janikgeist/nexus-authz/testing";
 
-const identity = (roles: string[]) => ({
-  "x-auth-request-user": "11111111-1111-1111-1111-111111111111",
-  "x-auth-request-email": "u@example.com",
-  "x-auth-request-preferred-username": "u",
-  "x-auth-request-groups": JSON.stringify(roles.map((r) => `role:${r}`)),
+const SUB = "11111111-1111-1111-1111-111111111111";
+let USER: Record<string, string>;
+let ADMIN: Record<string, string>;
+let oidc: TestOidc;
+
+// Signed by a local test issuer, verified for real by the guard (TKT-126); the
+// roles come from the token, not from X-Auth-Request-Groups.
+beforeAll(async () => {
+  oidc = await createTestOidc();
+  const identity = (roles: string[]) =>
+    oidc.headers({ userId: SUB, email: "u@example.com", username: "u", roles });
+  USER = await identity(["ROLE_USER"]);
+  ADMIN = await identity(["ROLE_ADMIN", "ROLE_USER"]);
 });
-const USER = identity(["ROLE_USER"]);
-const ADMIN = identity(["ROLE_ADMIN", "ROLE_USER"]);
 const ID = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
 
 describe("Ingredients HTTP (e2e)", () => {
@@ -27,6 +35,8 @@ describe("Ingredients HTTP (e2e)", () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
       .useValue(prisma)
+      .overrideProvider(OIDC_CONFIG)
+      .useValue(oidc.config)
       .compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
