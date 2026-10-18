@@ -18,6 +18,8 @@ import { MAX_SLOTS } from "../../settings/dto/save-slot.dto";
 export const MAX_PORTIONS = 20;
 export const ONE_OFF_NAME_MAX_LENGTH = 120;
 export const ONE_OFF_KCAL_MAX = 10_000;
+/** Entries in one cell (a meal on a day), TKT-128. */
+export const MAX_CELL_ENTRIES = 20;
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === "string" ? value.trim() : value;

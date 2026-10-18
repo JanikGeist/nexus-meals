@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ProblemException, problemType } from "@janikgeist/nexus-http";
 import type { Prisma } from "@prisma/client";
 import { isUniqueViolation } from "../common/prisma-errors";
 import {
@@ -9,6 +10,9 @@ import {
 } from "./merge";
 
 type Tx = Prisma.TransactionClient;
+
+/** Lines on one list, ticked ones included (TKT-128). */
+export const MAX_LINES = 500;
 
 /** Snapshot of where a contribution came from (no FK to recipes). */
 export interface SourceData {
@@ -116,14 +120,27 @@ export class ListBatch {
   }
 
   /** A free-text line: never merges, adding again gives another line. */
-  addText(text: string, source: SourceData): void {
+  addText(text: string, source: SourceData): string {
     const lineId = randomUUID();
     this.created.set(lineId, { text });
     this.sources.push({ lineId, ...source });
+    return lineId;
   }
 
+  /** Refuses the whole batch when its new lines would pass MAX_LINES. */
   async write(tx: Tx): Promise<void> {
     if (this.created.size > 0) {
+      const existing = await tx.shoppingLine.count({
+        where: { listId: this.listId },
+      });
+      if (existing + this.created.size > MAX_LINES) {
+        throw new ProblemException({
+          status: 400,
+          type: problemType("shopping-line-limit"),
+          title: "Shopping list full",
+          detail: `At most ${MAX_LINES} lines on the list; remove some first`,
+        });
+      }
       const start = this.now.getTime();
       await tx.shoppingLine.createMany({
         data: [...this.created].map(([id, line], i) => ({

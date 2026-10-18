@@ -45,6 +45,7 @@ describe("ShoppingService", () => {
       fn(prisma)) as never);
     prisma.shoppingList.findUnique.mockResolvedValue({ id: LIST } as never);
     prisma.shoppingLine.findMany.mockResolvedValue([]);
+    prisma.shoppingLine.count.mockResolvedValue(0);
     prisma.shoppingLine.create.mockResolvedValue({ id: "new" } as never);
     prisma.shoppingLine.findUniqueOrThrow.mockResolvedValue(row() as never);
     service = new ShoppingService(
@@ -103,8 +104,8 @@ describe("ShoppingService", () => {
       });
     });
 
-    it("adds free text as its own line", async () => {
-      prisma.shoppingLine.create.mockResolvedValue(
+    it("adds free text as its own line, under the lock", async () => {
+      prisma.shoppingLine.findUniqueOrThrow.mockResolvedValue(
         row({
           ingredientId: null,
           ingredient: null,
@@ -119,15 +120,49 @@ describe("ShoppingService", () => {
         quantity: null,
         isOwnItem: true,
       });
-      expect(prisma.shoppingLine.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: {
-            listId: LIST,
-            text: "Dish soap",
-            sources: { create: { kind: "OWN" } },
-          },
-        }),
-      );
+      expect(prisma.$queryRaw).toHaveBeenCalled();
+      const created = prisma.shoppingLine.createMany.mock.calls[0]![0]!;
+      expect(created.data).toEqual([
+        expect.objectContaining({ listId: LIST, text: "Dish soap" }),
+      ]);
+      const lineId = (created.data as { id: string }[])[0]!.id;
+      expect(prisma.shoppingLineSource.createMany).toHaveBeenCalledWith({
+        data: [{ lineId, kind: "OWN" }],
+      });
+    });
+
+    it("refuses a line beyond 500, free text or ingredient", async () => {
+      prisma.shoppingLine.count.mockResolvedValue(500);
+      ingredients.assertUsableBy.mockResolvedValue();
+      for (const dto of [{ text: "x" }, { ingredientId: ONION }]) {
+        const err = await service.addItem(OWNER, dto).catch((e: unknown) => e);
+        expect((err as BadRequestException).getResponse()).toMatchObject({
+          type: "https://nexusofconstructs.de/problems/shopping-line-limit",
+        });
+      }
+      expect(prisma.shoppingLine.createMany).not.toHaveBeenCalled();
+    });
+
+    it("still merges into an existing line when the list is full", async () => {
+      prisma.shoppingLine.count.mockResolvedValue(500);
+      ingredients.assertUsableBy.mockResolvedValue();
+      prisma.shoppingLine.findMany.mockResolvedValue([
+        {
+          id: "old",
+          ingredientId: ONION,
+          dimensionKey: "MASS",
+          quantity: D(300),
+          ticked: false,
+          createdAt: new Date(),
+        },
+      ] as never);
+      await service.addItem(OWNER, {
+        ingredientId: ONION,
+        amount: "0.2",
+        unit: "KG",
+      });
+      expect(prisma.shoppingLine.createMany).not.toHaveBeenCalled();
+      expect(prisma.shoppingLineSource.createMany).toHaveBeenCalled();
     });
 
     it.each([

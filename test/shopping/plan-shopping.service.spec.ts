@@ -39,6 +39,7 @@ describe("PlanShoppingService", () => {
       fn(prisma)) as never);
     prisma.shoppingList.findUnique.mockResolvedValue({ id: LIST } as never);
     prisma.shoppingLine.findMany.mockResolvedValue([]);
+    prisma.shoppingLine.count.mockResolvedValue(0);
     service = new PlanShoppingService(prisma as unknown as PrismaService);
   });
 
@@ -394,6 +395,52 @@ describe("PlanShoppingService", () => {
       expect(sources).toHaveLength(14 * 12);
       expect(sources.filter((s) => s.lineId === beef[0]!.id)).toHaveLength(14);
       expect(sources.filter((s) => s.lineId === "old-onion")).toHaveLength(2);
+    });
+
+    it("refuses more than 2,000 ingredient lines at once, before any write", async () => {
+      const recipes = Array.from({ length: 21 }, (_, r) => ({
+        id: `recipe-${r}`,
+        title: `Recipe ${r}`,
+        basePortions: 1,
+        lines: Array.from({ length: 100 }, (_, l) => ({
+          ingredientId: `ing-${r}-${l}`,
+          amount: D(1),
+          unit: "PIECE",
+        })),
+      }));
+      prisma.planEntry.findMany.mockResolvedValue(
+        recipes.map((recipe, i) => ({
+          id: `entry-${i}`,
+          day: (i % 7) + 1,
+          oneOffName: null,
+          recipe,
+        })) as never,
+      );
+      const err = await service
+        .addFromPlan(OWNER, {
+          entryIds: recipes.map((_, i) => `entry-${i}`),
+          portions: recipes.map((x) => ({ recipeId: x.id, portions: 1 })),
+        })
+        .catch((e: unknown) => e);
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        type: "https://nexusofconstructs.de/problems/shopping-batch-limit",
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it("refuses a batch that would pass 500 lines on the list", async () => {
+      entries(E1);
+      prisma.shoppingLine.count.mockResolvedValue(498);
+      const err = await service
+        .addFromPlan(OWNER, {
+          entryIds: [E1],
+          portions: [{ recipeId: SOUP, portions: 2 }],
+        })
+        .catch((e: unknown) => e);
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        type: "https://nexusofconstructs.de/problems/shopping-line-limit",
+      });
+      expect(prisma.shoppingLine.createMany).not.toHaveBeenCalled();
     });
 
     it("runs in a transaction with more room than Prisma's 5 s default", async () => {

@@ -191,6 +191,21 @@ describe("IngredientsService (API)", () => {
       );
     });
 
+    it("refuses a 501st own ingredient", async () => {
+      prisma.ingredient.count.mockResolvedValue(500);
+      const err = await service
+        .createPrivate(USER, { name: "Tofu" })
+        .catch((e: unknown) => e);
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        status: 400,
+        type: "https://nexusofconstructs.de/problems/ingredient-limit",
+      });
+      expect(prisma.ingredient.count).toHaveBeenCalledWith({
+        where: { ownerUserId: USER },
+      });
+      expect(prisma.ingredient.create).not.toHaveBeenCalled();
+    });
+
     it("turns a duplicate name into 409", async () => {
       prisma.ingredient.create.mockRejectedValue(P2002);
       await expect(

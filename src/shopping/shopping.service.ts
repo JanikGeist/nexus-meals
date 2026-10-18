@@ -18,7 +18,13 @@ import type {
   ShoppingListView,
   UpdateLineDto,
 } from "./dto/shopping.dto";
-import { addContribution, ensureList, loadLineStates, lockList } from "./store";
+import {
+  addContribution,
+  ensureList,
+  ListBatch,
+  loadLineStates,
+  lockList,
+} from "./store";
 
 type Tx = Prisma.TransactionClient;
 
@@ -97,11 +103,14 @@ export class ShoppingService {
         throw new BadRequestException("A free-text item has no amount");
       }
       const listId = await ensureList(this.prisma, ownerUserId);
-      const line = await this.prisma.shoppingLine.create({
-        data: { listId, text: dto.text!, sources: { create: { kind: "OWN" } } },
-        select: lineFields,
+      const lineId = await this.write(async (tx) => {
+        await lockList(tx, listId);
+        const batch = new ListBatch(listId, []);
+        const id = batch.addText(dto.text!, { kind: "OWN" });
+        await batch.write(tx);
+        return id;
       });
-      return toView(line);
+      return this.lineView(lineId);
     }
     if (dto.amount !== undefined && dto.unit === undefined) {
       throw new BadRequestException("An amount needs a unit");

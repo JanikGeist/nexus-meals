@@ -104,6 +104,23 @@ describe("EntriesService", () => {
       expect(prisma.planEntry.create).not.toHaveBeenCalled();
     });
 
+    it("refuses a 21st entry in one cell", async () => {
+      prisma.planEntry.count.mockResolvedValue(20);
+      const err = await service
+        .create(OWNER, {
+          weekSlotId: SLOT,
+          day: 1,
+          recipeId: RECIPE,
+          portions: 1,
+        })
+        .catch((e: unknown) => e);
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        status: 400,
+        type: "https://nexusofconstructs.de/problems/entry-limit",
+      });
+      expect(prisma.planEntry.create).not.toHaveBeenCalled();
+    });
+
     it("404s another user's recipe", async () => {
       prisma.recipe.findFirst.mockResolvedValue(null);
       await expect(
@@ -219,6 +236,32 @@ describe("EntriesService", () => {
         ],
         [{ where: { id: "c" }, data: { position: 0 } }],
       ]);
+    });
+
+    it("refuses a move into a full cell, but reorders within one", async () => {
+      owned();
+      prisma.planWeekSlot.findFirst.mockResolvedValue({
+        id: SLOT2,
+        weekId: WEEK,
+      } as never);
+      const full = Array.from({ length: 20 }, (_, i) => ({ id: `e${i}` }));
+      prisma.planEntry.findMany.mockResolvedValueOnce(full as never);
+      const err = await service
+        .update(OWNER, ENTRY, { weekSlotId: SLOT2, day: 3 })
+        .catch((e: unknown) => e);
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        type: "https://nexusofconstructs.de/problems/entry-limit",
+      });
+
+      owned();
+      prisma.planEntry.findMany.mockResolvedValueOnce([
+        ...full.slice(1),
+        { id: ENTRY },
+      ] as never);
+      prisma.planEntry.findUniqueOrThrow.mockResolvedValue(row() as never);
+      await expect(
+        service.update(OWNER, ENTRY, { position: 0 }),
+      ).resolves.toBeDefined();
     });
 
     it("refuses a move into another week", async () => {
