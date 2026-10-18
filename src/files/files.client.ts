@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Readable } from "stream";
 import type { ReadableStream as WebReadableStream } from "stream/web";
-import { DelegationTokenService } from "@janikgeist/nexus-authz";
+import { ServiceTokenClient } from "@janikgeist/nexus-authz";
 
 const FILES_URL = process.env["FILES_URL"] ?? "http://nexus-files:3000";
 const REQUEST_TIMEOUT_MS = Number.parseInt(
@@ -41,14 +41,14 @@ export class FilesUnavailableError extends Error {}
 export class FilesClient {
   private readonly logger = new Logger(FilesClient.name);
 
-  constructor(private readonly tokens: DelegationTokenService) {}
+  constructor(private readonly tokens: ServiceTokenClient) {}
 
   /** Owner and media type, or null when the file doesn't exist. */
   async describe(fileId: string): Promise<FileDescription | null> {
     let res: Response;
     try {
       res = await fetch(`${FILES_URL}/internal/files/${fileId}`, {
-        headers: this.tokens.authHeader("nexus-files"),
+        headers: await this.tokens.authHeader("nexus-files"),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (err) {
@@ -85,7 +85,7 @@ export class FilesClient {
     let res: Response;
     try {
       res = await fetch(`${FILES_URL}/internal/files/${fileId}/${path}`, {
-        headers: this.tokens.authHeader("nexus-files"),
+        headers: await this.tokens.authHeader("nexus-files"),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (err) {

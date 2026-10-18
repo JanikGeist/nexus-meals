@@ -1,4 +1,4 @@
-import type { DelegationTokenService } from "@janikgeist/nexus-authz";
+import type { ServiceTokenClient } from "@janikgeist/nexus-authz";
 import {
   FilesClient,
   FilesUnavailableError,
@@ -7,8 +7,8 @@ import {
 const ID = "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1";
 
 describe("FilesClient", () => {
-  const authHeader = jest.fn(() => ({ authorization: "Bearer t" }));
-  const tokens = { authHeader } as unknown as DelegationTokenService;
+  const authHeader = jest.fn(async () => ({ authorization: "Bearer t" }));
+  const tokens = { authHeader } as unknown as ServiceTokenClient;
   const client = new FilesClient(tokens);
   let fetchMock: jest.SpyInstance;
 
