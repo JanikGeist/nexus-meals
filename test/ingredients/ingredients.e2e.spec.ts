@@ -130,4 +130,15 @@ describe("Ingredients HTTP (e2e)", () => {
       .send({ nameDe: "Lauch" })
       .expect(400);
   });
+
+  it("answers an admin PATCH with a malformed ingredient id with a 404 before any lookup", async () => {
+    prisma.ingredient.findUnique.mockClear();
+    await request(app.getHttpServer())
+      .patch("/admin/ingredients/not-a-uuid")
+      .set(ADMIN)
+      .send({ nameEn: "b" })
+      .expect(404)
+      .expect("Content-Type", /^application\/problem\+json/);
+    expect(prisma.ingredient.findUnique).not.toHaveBeenCalled();
+  });
 });

@@ -5,14 +5,14 @@ import {
   Delete,
   Get,
   HttpCode,
-  Param,
-  ParseIntPipe,
   Patch,
   Post,
   Put,
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { UuidParam } from "@janikgeist/nexus-http";
+import { WeekPartParam } from "./week-part.param";
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -49,9 +49,10 @@ import { EntriesService } from "./entries.service";
 import { SuggestionsService } from "./suggestions.service";
 import { WeeksService } from "./weeks.service";
 
-const UUID =
-  "([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
-const WEEK = "weeks/:isoYear(\\d{4})/:isoWeek(\\d{1,2})";
+// Express 5 (NestJS 11) takes no inline patterns: the week's parts are checked
+// by WeekPartParam (a malformed path is a 404, as before; a week that doesn't
+// exist is a 400 from isValidIsoWeek), ids by UuidParam.
+const WEEK = "weeks/:isoYear/:isoWeek";
 
 /** The week's path parameters with the shape the route enforces (MCP tools build the path from model input). */
 const WeekParams = () =>
@@ -93,8 +94,8 @@ export class PlanController {
   })
   get(
     @CurrentIdentity() identity: Identity,
-    @Param("isoYear", ParseIntPipe) isoYear: number,
-    @Param("isoWeek", ParseIntPipe) isoWeek: number,
+    @WeekPartParam("isoYear", /^\d{4}$/) isoYear: number,
+    @WeekPartParam("isoWeek", /^\d{1,2}$/) isoWeek: number,
   ) {
     return this.weeks.get(identity.userId, isoYear, isoWeek);
   }
@@ -119,8 +120,8 @@ export class PlanController {
   })
   materialize(
     @CurrentIdentity() identity: Identity,
-    @Param("isoYear", ParseIntPipe) isoYear: number,
-    @Param("isoWeek", ParseIntPipe) isoWeek: number,
+    @WeekPartParam("isoYear", /^\d{4}$/) isoYear: number,
+    @WeekPartParam("isoWeek", /^\d{1,2}$/) isoWeek: number,
   ) {
     return this.weeks.materialize(identity.userId, isoYear, isoWeek);
   }
@@ -136,8 +137,8 @@ export class PlanController {
   })
   suggest(
     @CurrentIdentity() identity: Identity,
-    @Param("isoYear", ParseIntPipe) isoYear: number,
-    @Param("isoWeek", ParseIntPipe) isoWeek: number,
+    @WeekPartParam("isoYear", /^\d{4}$/) isoYear: number,
+    @WeekPartParam("isoWeek", /^\d{1,2}$/) isoWeek: number,
     @Query() query: SuggestionsQueryDto,
   ) {
     return this.suggestions.suggest(identity.userId, isoYear, isoWeek, query);
@@ -154,8 +155,8 @@ export class PlanController {
   })
   addSlot(
     @CurrentIdentity() identity: Identity,
-    @Param("isoYear", ParseIntPipe) isoYear: number,
-    @Param("isoWeek", ParseIntPipe) isoWeek: number,
+    @WeekPartParam("isoYear", /^\d{4}$/) isoYear: number,
+    @WeekPartParam("isoWeek", /^\d{1,2}$/) isoWeek: number,
     @Body() dto: CreateSlotDto,
   ) {
     return this.weeks.addSlot(identity.userId, isoYear, isoWeek, dto);
@@ -167,8 +168,8 @@ export class PlanController {
   @ApiNotFoundResponse({ description: "The week has no own meals yet" })
   reorderSlots(
     @CurrentIdentity() identity: Identity,
-    @Param("isoYear", ParseIntPipe) isoYear: number,
-    @Param("isoWeek", ParseIntPipe) isoWeek: number,
+    @WeekPartParam("isoYear", /^\d{4}$/) isoYear: number,
+    @WeekPartParam("isoWeek", /^\d{1,2}$/) isoWeek: number,
     @Body() dto: ReorderWeekSlotsDto,
   ) {
     return this.weeks.reorderSlots(identity.userId, isoYear, isoWeek, dto.ids);
@@ -181,26 +182,26 @@ export class PlanController {
   @ApiOkResponse({ type: ClearResult })
   clear(
     @CurrentIdentity() identity: Identity,
-    @Param("isoYear", ParseIntPipe) isoYear: number,
-    @Param("isoWeek", ParseIntPipe) isoWeek: number,
+    @WeekPartParam("isoYear", /^\d{4}$/) isoYear: number,
+    @WeekPartParam("isoWeek", /^\d{1,2}$/) isoWeek: number,
     @Query() query: ClearEntriesQueryDto,
   ) {
     return this.weeks.clear(identity.userId, isoYear, isoWeek, query.day);
   }
 
-  @Patch(`week-slots/:id${UUID}`)
+  @Patch(`week-slots/:id`)
   @ApiOperation({ summary: "Rename a week's meal or change its target" })
   @ApiOkResponse({ type: WeekSlotView })
   @ApiNotFoundResponse()
   updateSlot(
     @CurrentIdentity() identity: Identity,
-    @Param("id") id: string,
+    @UuidParam("id") id: string,
     @Body() dto: UpdateSlotDto,
   ) {
     return this.weeks.updateSlot(identity.userId, id, dto);
   }
 
-  @Delete(`week-slots/:id${UUID}`)
+  @Delete(`week-slots/:id`)
   @HttpCode(204)
   @ApiOperation({
     summary: "Remove a meal from its week (?force=true also deletes entries)",
@@ -212,7 +213,7 @@ export class PlanController {
   @ApiNotFoundResponse()
   deleteSlot(
     @CurrentIdentity() identity: Identity,
-    @Param("id") id: string,
+    @UuidParam("id") id: string,
     @Query() query: DeleteWeekSlotQueryDto,
   ) {
     return this.weeks.deleteSlot(identity.userId, id, query.force ?? false);
@@ -236,24 +237,27 @@ export class PlanController {
     return this.entries.create(identity.userId, dto);
   }
 
-  @Patch(`entries/:id${UUID}`)
+  @Patch(`entries/:id`)
   @ApiOperation({ summary: "Change portions / name / kcal, or move an entry" })
   @ApiOkResponse({ type: PlanEntryView })
   @ApiNotFoundResponse()
   updateEntry(
     @CurrentIdentity() identity: Identity,
-    @Param("id") id: string,
+    @UuidParam("id") id: string,
     @Body() dto: UpdateEntryDto,
   ) {
     return this.entries.update(identity.userId, id, dto);
   }
 
-  @Delete(`entries/:id${UUID}`)
+  @Delete(`entries/:id`)
   @HttpCode(204)
   @ApiOperation({ summary: "Remove an entry" })
   @ApiNoContentResponse()
   @ApiNotFoundResponse()
-  deleteEntry(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
+  deleteEntry(
+    @CurrentIdentity() identity: Identity,
+    @UuidParam("id") id: string,
+  ) {
     return this.entries.delete(identity.userId, id);
   }
 }

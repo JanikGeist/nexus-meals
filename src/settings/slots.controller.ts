@@ -4,12 +4,12 @@ import {
   Delete,
   Get,
   HttpCode,
-  Param,
   Patch,
   Post,
   Put,
   UseGuards,
 } from "@nestjs/common";
+import { UuidParam } from "@janikgeist/nexus-http";
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -34,8 +34,7 @@ import { SlotList, SlotView } from "./dto/slot-response.dto";
 import { SlotsService } from "./slots.service";
 
 // Slot ids are UUIDs; anything else is a 404 rather than a database lookup.
-const ID =
-  ":id([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
+const ID = ":id";
 
 @ApiTags("settings")
 @Controller("settings/slots")
@@ -81,7 +80,7 @@ export class SlotsController {
   @ApiConflictResponse({ description: "A meal with that name exists" })
   update(
     @CurrentIdentity() identity: Identity,
-    @Param("id") id: string,
+    @UuidParam("id") id: string,
     @Body() dto: UpdateSlotDto,
   ) {
     return this.slots.update(identity.userId, id, dto);
@@ -94,7 +93,7 @@ export class SlotsController {
   })
   @ApiNoContentResponse()
   @ApiNotFoundResponse()
-  delete(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
+  delete(@CurrentIdentity() identity: Identity, @UuidParam("id") id: string) {
     return this.slots.delete(identity.userId, id);
   }
 }

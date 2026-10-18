@@ -80,6 +80,27 @@ describe("Plan HTTP (e2e)", () => {
   });
 
   it.each([
+    ["patch", "/plan/week-slots/not-a-uuid", { name: "x" }],
+    ["delete", "/plan/week-slots/not-a-uuid", undefined],
+    ["patch", "/plan/entries/not-a-uuid", { portions: 1 }],
+    ["delete", "/plan/entries/not-a-uuid", undefined],
+  ])(
+    "answers %s %s with a 404 before any lookup (no inline pattern under Express 5)",
+    async (method, path, body) => {
+      prisma.planWeekSlot.findFirst.mockClear();
+      prisma.planEntry.findFirst.mockClear();
+      await http()
+        [method as "get"](path)
+        .set(IDENTITY)
+        .send(body)
+        .expect(404)
+        .expect("Content-Type", /^application\/problem\+json/);
+      expect(prisma.planWeekSlot.findFirst).not.toHaveBeenCalled();
+      expect(prisma.planEntry.findFirst).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
     ["day 0", { weekSlotId: SLOT, day: 0, recipeId: RECIPE, portions: 1 }],
     ["day 8", { weekSlotId: SLOT, day: 8, recipeId: RECIPE, portions: 1 }],
     ["0 portions", { weekSlotId: SLOT, day: 1, recipeId: RECIPE, portions: 0 }],
