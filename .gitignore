@@ -7,3 +7,6 @@ seed/curation.json
 *.xlsx
 seed/curation.json
 seed/curation.json.tmp
+
+# Release state on the VPS (nexus-infra scripts/release.sh)
+.release/
