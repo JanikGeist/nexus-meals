@@ -1,0 +1,22 @@
+nexus-meals
+Copyright 2026 Janik Geist
+
+This product is part of Nexus of Constructs (https://nexusofconstructs.de)
+and is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+-------------------------------------------------------------------------------
+Third-party data
+-------------------------------------------------------------------------------
+
+seed/ingredients.bls.json (the global ingredient catalog seeded by
+`npm run seed:ingredients`) contains ingredient names adapted from:
+
+  Max Rubner-Institut (2025), Bundeslebensmittelschlüssel (BLS) 4.0
+  https://blsdb.de
+  Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)
+  https://creativecommons.org/licenses/by/4.0/
+
+Changes: a curated subset of the BLS foods; names shortened and rewritten
+as everyday German and English ingredient names, and a default unit added.
+The BLS codes are kept as references. The data is not endorsed by the
+Max Rubner-Institut.
