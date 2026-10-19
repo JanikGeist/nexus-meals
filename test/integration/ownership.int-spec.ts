@@ -315,6 +315,25 @@ const OWN: Array<{ operation: string; call: () => Call }> = [
   },
 ];
 
+/**
+ * Rows in a stable order, nested includes too: MySQL returns rows without an
+ * ORDER BY in no particular order, so a before/after comparison must not
+ * depend on it.
+ */
+function stable(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value
+      .map(stable)
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  }
+  if (value === null || typeof value !== "object" || value instanceof Date) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, inner]) => [key, stable(inner)]),
+  );
+}
+
 describe("owner scoping (real MySQL)", () => {
   let it_: IntegrationApp;
   let alice: Alice;
@@ -349,7 +368,7 @@ describe("owner scoping (real MySQL)", () => {
         include: { lines: { include: { sources: true } } },
       }),
     ]);
-    return { ingredients, recipes, slots, weeks, lists };
+    return stable({ ingredients, recipes, slots, weeks, lists });
   }
 
   /**
