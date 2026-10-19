@@ -4,7 +4,7 @@ import {
   MessageConsumers,
   PoisonMessageError,
 } from "@janikgeist/nexus-messaging";
-import { PrismaService } from "../prisma/prisma.service";
+import type { Prisma } from "@prisma/client";
 
 /** Published by nexus-files once a file's bytes are gone for good. */
 export const FILE_DELETED = "files.file.deleted";
@@ -21,18 +21,15 @@ export interface FileDeleted {
 export class FileCleanupConsumer implements OnModuleInit {
   private readonly logger = new Logger(FileCleanupConsumer.name);
 
-  constructor(
-    private readonly consumers: MessageConsumers,
-    private readonly prisma: PrismaService,
-  ) {}
+  constructor(private readonly consumers: MessageConsumers) {}
 
   async onModuleInit(): Promise<void> {
-    await this.consumers.register<FileDeleted>({
+    await this.consumers.register<FileDeleted, Prisma.TransactionClient>({
       purpose: "file-cleanup",
       bindings: [{ exchange: EVENTS_EXCHANGE, routingKey: FILE_DELETED }],
       validate: toFileDeleted,
-      handle: async ({ data }) => {
-        const cleared = await this.removeFile(data.fileId);
+      handle: async ({ data, tx }) => {
+        const cleared = await this.removeFile(tx, data.fileId);
         if (cleared > 0) {
           this.logger.log(
             `file ${data.fileId} deleted: cleared the image of ${cleared} recipe(s)`,
@@ -42,9 +39,12 @@ export class FileCleanupConsumer implements OnModuleInit {
     });
   }
 
-  /** Idempotent: a second run finds nothing to clear. */
-  async removeFile(fileId: string): Promise<number> {
-    const { count } = await this.prisma.recipe.updateMany({
+  /** Runs in the message's transaction. */
+  async removeFile(
+    tx: Prisma.TransactionClient,
+    fileId: string,
+  ): Promise<number> {
+    const { count } = await tx.recipe.updateMany({
       where: { imageFileId: fileId },
       data: { imageFileId: null },
     });
