@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- The service no longer polls an outbox it never writes to (it only consumes broker messages)
+
 ## [1.7.0] - 2026-12-02
 
 ### Changed
