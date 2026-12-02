@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-02
+
 ### Changed
 
 - Broker messages are handled once: a consumer's database changes and the record that it handled the message commit in one transaction, and at most two are handled at a time
@@ -99,7 +101,8 @@ All notable changes to this project are documented here. The format is based on
 - Recipe cover image
 - Description excerpt on recipe list items
 
-[Unreleased]: https://github.com/JanikGeist/nexus-meals/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-meals/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/JanikGeist/nexus-meals/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/JanikGeist/nexus-meals/compare/v1.5.0...v1.5.1

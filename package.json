@@ -1,6 +1,6 @@
 {
   "name": "nexus-meals",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "license": "Apache-2.0",
   "description": "Nexus Meals service — recipes, ingredient catalog, weekly meal plan and shopping list",
   "scripts": {
