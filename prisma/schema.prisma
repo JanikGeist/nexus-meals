@@ -83,6 +83,10 @@ model Recipe {
   ownerUserId    String   @map("owner_user_id")
   title          String   @db.VarChar(200)
   descriptionMd  String?  @map("description_md") @db.Text // Markdown, never rendered by the API
+  // The list card's preview of descriptionMd, kept with it on every save so a
+  // list never reads the descriptions: null without a description, "" when
+  // it has nothing to preview (see src/common/excerpt.ts).
+  excerpt        String?  @db.VarChar(200)
   basePortions   Int      @map("base_portions")
   kcalPerPortion Int      @map("kcal_per_portion")
   timeMinutes    Int?     @map("time_minutes")

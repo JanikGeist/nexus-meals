@@ -58,7 +58,7 @@ const summaryFields = {
   basePortions: true,
   timeMinutes: true,
   imageFileId: true,
-  descriptionMd: true,
+  excerpt: true,
   updatedAt: true,
 } satisfies Prisma.RecipeSelect;
 
@@ -78,8 +78,8 @@ export class RecipesService {
       data: {
         ownerUserId,
         ...fields(dto),
-        lines: { create: lines(dto) },
-        steps: { create: steps(dto) },
+        lines: createLines(lines(dto)),
+        steps: createSteps(steps(dto)),
       },
       include: withContent,
     });
@@ -106,7 +106,7 @@ export class RecipesService {
     const orderBy: Prisma.RecipeOrderByWithRelationInput[] =
       query.sort === "title"
         ? [{ title: "asc" }, { id: "asc" }]
-        : [{ updatedAt: "desc" }, { id: "asc" }];
+        : [{ updatedAt: "desc" }, { id: "desc" }];
 
     if (!query.q) {
       const [total, items] = await this.prisma.$transaction([
@@ -167,8 +167,8 @@ export class RecipesService {
         where: { id },
         data: {
           ...fields(dto),
-          lines: { create: lines(dto) },
-          steps: { create: steps(dto) },
+          lines: createLines(lines(dto)),
+          steps: createSteps(steps(dto)),
         },
         include: withContent,
       });
@@ -202,8 +202,10 @@ export class RecipesService {
     }
     const data: Prisma.RecipeUpdateInput = {};
     if (dto.title !== undefined) data.title = dto.title;
-    if (dto.descriptionMd !== undefined)
+    if (dto.descriptionMd !== undefined) {
       data.descriptionMd = dto.descriptionMd ?? null;
+      data.excerpt = storedExcerpt(data.descriptionMd);
+    }
     if (dto.basePortions !== undefined) data.basePortions = dto.basePortions;
     if (dto.kcalPerPortion !== undefined)
       data.kcalPerPortion = dto.kcalPerPortion;
@@ -213,11 +215,11 @@ export class RecipesService {
     const recipe = await this.prisma.$transaction(async (tx) => {
       if (dto.ingredients !== undefined) {
         await tx.recipeIngredient.deleteMany({ where: { recipeId: id } });
-        data.lines = { create: lines(dto) };
+        data.lines = createLines(lines(dto));
       }
       if (dto.steps !== undefined) {
         await tx.recipeStep.deleteMany({ where: { recipeId: id } });
-        data.steps = { create: steps(dto) };
+        data.steps = createSteps(steps(dto));
       }
       return tx.recipe.update({ where: { id }, data, include: withContent });
     });
@@ -266,26 +268,24 @@ export class RecipesService {
         ownerUserId,
         title: copyTitle(source.title),
         descriptionMd: source.descriptionMd,
+        excerpt: source.excerpt,
         basePortions: source.basePortions,
         kcalPerPortion: source.kcalPerPortion,
         timeMinutes: source.timeMinutes,
         // The copy shares the photo; it stays in the owner's Files either way.
         imageFileId: source.imageFileId,
-        lines: {
-          create: source.lines.map((l) => ({
+        lines: createLines(
+          source.lines.map((l) => ({
             position: l.position,
             ingredientId: l.ingredientId,
             amount: l.amount,
             unit: l.unit,
             note: l.note,
           })),
-        },
-        steps: {
-          create: source.steps.map((s) => ({
-            position: s.position,
-            text: s.text,
-          })),
-        },
+        ),
+        steps: createSteps(
+          source.steps.map((s) => ({ position: s.position, text: s.text })),
+        ),
       },
       include: withContent,
     });
@@ -366,6 +366,7 @@ function fields(dto: SaveRecipeDto) {
   return {
     title: dto.title,
     descriptionMd: dto.descriptionMd ?? null,
+    excerpt: storedExcerpt(dto.descriptionMd ?? null),
     basePortions: dto.basePortions,
     kcalPerPortion: dto.kcalPerPortion,
     timeMinutes: dto.timeMinutes ?? null,
@@ -390,11 +391,11 @@ function imageUrls(recipe: { id: string; imageFileId: string | null }) {
 function toSummary(
   row: Prisma.RecipeGetPayload<{ select: typeof summaryFields }>,
 ): RecipeSummary {
-  const { imageFileId: _file, descriptionMd, ...rest } = row;
+  const { imageFileId: _file, excerpt: stored, ...rest } = row;
   void _file;
   return {
     ...rest,
-    excerpt: excerpt(descriptionMd),
+    excerpt: stored || null,
     thumbnailUrl: imageUrls(row).thumbnailUrl,
   };
 }
@@ -411,6 +412,30 @@ function lines(dto: Pick<SaveRecipeDto, "ingredients">) {
 
 function steps(dto: Pick<SaveRecipeDto, "steps">) {
   return (dto.steps ?? []).map((text, position) => ({ position, text }));
+}
+
+/** Lines in one multi-row INSERT instead of one per line. */
+function createLines(
+  data: Prisma.RecipeIngredientCreateManyRecipeInput[],
+): Prisma.RecipeIngredientCreateNestedManyWithoutRecipeInput {
+  return data.length > 0 ? { createMany: { data } } : {};
+}
+
+/** Steps in one multi-row INSERT instead of one per step. */
+function createSteps(
+  data: Prisma.RecipeStepCreateManyRecipeInput[],
+): Prisma.RecipeStepCreateNestedManyWithoutRecipeInput {
+  return data.length > 0 ? { createMany: { data } } : {};
+}
+
+/**
+ * What the excerpt column holds for a description: null without one, "" when
+ * the description has nothing to preview (so the backfill can tell the two
+ * apart from a row it hasn't seen yet).
+ */
+export function storedExcerpt(descriptionMd: string | null): string | null {
+  if (descriptionMd === null || descriptionMd === "") return null;
+  return excerpt(descriptionMd) ?? "";
 }
 
 function toView(recipe: RecipeRow): RecipeView {

@@ -13,6 +13,7 @@ export function recipeRow(overrides: Record<string, unknown> = {}) {
     ownerUserId: OWNER,
     title: "Onion soup",
     descriptionMd: "**Hot**",
+    excerpt: "Hot",
     basePortions: 4,
     kcalPerPortion: 320,
     timeMinutes: 45,

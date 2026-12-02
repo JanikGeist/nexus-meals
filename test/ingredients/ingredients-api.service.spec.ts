@@ -55,13 +55,33 @@ describe("IngredientsService (API)", () => {
   });
 
   describe("search", () => {
+    type Row = { id: string };
+    /** The name query finds these rows (first call), nothing after that. */
+    function found(rows: Row[], more: Row[] = []) {
+      prisma.ingredientName.findMany
+        .mockResolvedValueOnce(
+          rows.map((r) => ({ ingredientId: r.id })) as never,
+        )
+        .mockResolvedValueOnce(
+          more.map((r) => ({ ingredientId: r.id })) as never,
+        )
+        .mockResolvedValue([]);
+      prisma.ingredient.findMany
+        .mockResolvedValueOnce(rows as never)
+        .mockResolvedValueOnce(more as never);
+    }
+    const nameQuery = (call: number) =>
+      prisma.ingredientName.findMany.mock.calls[call]![0]!;
+
     it("ranks global before private, prefix before contains, then A–Z", async () => {
-      prisma.ingredient.findMany.mockResolvedValue([
-        mine("p1", "Hackbällchen-Mix"),
-        global("g1", "Rinderhackfleisch", "Ground beef"),
-        global("g2", "Hackepeter", "Seasoned pork mince"),
-        global("g3", "Schweinehackfleisch", "Ground pork"),
-      ] as never);
+      found(
+        [global("g2", "Hackepeter", "Seasoned pork mince")],
+        [
+          mine("p1", "Hackbällchen-Mix"),
+          global("g1", "Rinderhackfleisch", "Ground beef"),
+          global("g3", "Schweinehackfleisch", "Ground pork"),
+        ],
+      );
 
       const hits = await service.search(USER, { q: "hack" });
 
@@ -112,7 +132,7 @@ describe("IngredientsService (API)", () => {
     ])(
       "ranks exact, then prefix, then word start, then contains (%s)",
       async (q, rows, expected) => {
-        prisma.ingredient.findMany.mockResolvedValue(rows as never);
+        found(rows);
         expect((await service.search(USER, { q })).map((h) => h.id)).toEqual(
           expected,
         );
@@ -120,52 +140,82 @@ describe("IngredientsService (API)", () => {
     );
 
     it("treats accents and case like the database does when ranking", async () => {
-      prisma.ingredient.findMany.mockResolvedValue([
-        global("g1", "Zwiebel", "Onion"),
-        global("g2", "Öl", "Oil"),
-      ] as never);
+      found([global("g1", "Zwiebel", "Onion"), global("g2", "Öl", "Oil")]);
       const hits = await service.search(USER, { q: "ol" });
       // "Öl" starts with "ol" once folded; "Onion" doesn't (it only matched via the DB).
       expect(hits.map((h) => h.id)).toEqual(["g2", "g1"]);
     });
 
-    it("filters by scope and escapes wildcards", async () => {
-      prisma.ingredient.findMany.mockResolvedValue([]);
-      await service.search(USER, { q: "50%", scope: "private", limit: 5 });
-      expect(prisma.ingredient.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            AND: [
-              { ownerUserId: USER },
-              { names: { some: { name: { contains: "50\\%" } } } },
-            ],
-          },
-        }),
+    it("orders equal names by id", async () => {
+      found([mine("p2", "Tofu"), mine("p1", "Tofu")]);
+      const hits = await service.search(USER, { q: "tofu", scope: "private" });
+      expect(hits.map((h) => h.id)).toEqual(["p1", "p2"]);
+    });
+
+    it("matches name prefixes in the scope first, then contains for the rest, wildcards escaped", async () => {
+      found([mine("p1", "50% Sahne")], [mine("p2", "Rahm 50%")]);
+
+      const hits = await service.search(USER, {
+        q: "50%",
+        scope: "private",
+        limit: 5,
+      });
+
+      expect(hits.map((h) => h.id)).toEqual(["p1", "p2"]);
+      expect(nameQuery(0)).toEqual({
+        where: { scopeKey: { in: [USER] }, name: { startsWith: "50\\%" } },
+        select: { ingredientId: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        take: 500,
+      });
+      expect(nameQuery(1).where).toEqual({
+        scopeKey: { in: [USER] },
+        name: { contains: "50\\%" },
+        ingredientId: { notIn: ["p1"] },
+      });
+    });
+
+    it("skips the contains match when prefix hits fill the global group", async () => {
+      found(
+        Array.from({ length: 3 }, (_, i) =>
+          global(`g${i}`, `Salz ${i}`, `Salt ${i}`),
+        ),
       );
+      await service.search(USER, { q: "salz", limit: 3 });
+      expect(prisma.ingredientName.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it("still looks for contains hits when the prefix hits are only private", async () => {
+      found(Array.from({ length: 3 }, (_, i) => mine(`p${i}`, `Salz ${i}`)));
+      await service.search(USER, { q: "salz", limit: 3 });
+      expect(prisma.ingredientName.findMany).toHaveBeenCalledTimes(2);
     });
 
     it("lists everything in scope without a query, up to the limit", async () => {
-      prisma.ingredient.findMany.mockResolvedValue(
+      found(
         Array.from({ length: 30 }, (_, i) =>
           mine(`p${i}`, `Item ${String(i).padStart(2, "0")}`),
-        ) as never,
+        ),
       );
       const hits = await service.search(USER, { scope: "private" });
       expect(hits).toHaveLength(20);
       expect(hits[0]!.name).toBe("Item 00");
-      const where = prisma.ingredient.findMany.mock.calls[0]![0]!.where;
-      expect(where).toEqual({ AND: [{ ownerUserId: USER }, {}] });
+      expect(nameQuery(0).where).toEqual({ scopeKey: { in: [USER] } });
+      expect(prisma.ingredientName.findMany).toHaveBeenCalledTimes(1);
     });
 
-    it("searches global and own private by default", async () => {
-      prisma.ingredient.findMany.mockResolvedValue([]);
+    it("searches global and own private by default, and global alone on request", async () => {
+      found([]);
       await service.search(USER, { q: "x" });
-      const where = prisma.ingredient.findMany.mock.calls[0]![0]!.where as {
-        AND: unknown[];
-      };
-      expect(where.AND[0]).toEqual({
-        OR: [{ ownerUserId: null }, { ownerUserId: USER }],
+      expect(nameQuery(0).where).toMatchObject({
+        scopeKey: { in: ["GLOBAL", USER] },
       });
+      found([]);
+      await service.search(USER, { q: "x", scope: "global" });
+      expect(nameQuery(2).where).toMatchObject({
+        scopeKey: { in: ["GLOBAL"] },
+      });
+      expect(prisma.ingredient.findMany).not.toHaveBeenCalled();
     });
   });
 

@@ -58,14 +58,21 @@ describe("rankRecipeHits", () => {
     ]);
   });
 
-  it("breaks full ties by id", () => {
+  it("breaks full ties by id: descending when newest first, ascending A–Z", () => {
     const same = [
       { id: "b", title: "Soup", updatedAt: at(1) },
       { id: "a", title: "Soup", updatedAt: at(1) },
+      { id: "c", title: "Soup", updatedAt: at(1) },
     ];
     expect(rankRecipeHits("soup", same, "updated").map((h) => h.id)).toEqual([
+      "c",
+      "b",
+      "a",
+    ]);
+    expect(rankRecipeHits("soup", same, "title").map((h) => h.id)).toEqual([
       "a",
       "b",
+      "c",
     ]);
   });
 });
