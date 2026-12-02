@@ -5,7 +5,7 @@ import type {
   ReceivedMessage,
 } from "@janikgeist/nexus-messaging";
 import { PoisonMessageError } from "@janikgeist/nexus-messaging";
-import type { PrismaService } from "../../src/prisma/prisma.service";
+import type { Prisma } from "@prisma/client";
 import {
   FileCleanupConsumer,
   toFileDeleted,
@@ -13,21 +13,22 @@ import {
 } from "../../src/files/file-cleanup.consumer";
 
 describe("FileCleanupConsumer", () => {
-  let prisma: DeepMockProxy<PrismaService>;
-  let definition: ConsumerDefinition<FileDeleted>;
+  let tx: DeepMockProxy<Prisma.TransactionClient>;
+  let definition: ConsumerDefinition<FileDeleted, Prisma.TransactionClient>;
 
   beforeEach(async () => {
-    prisma = mockDeep<PrismaService>();
-    prisma.recipe.updateMany.mockResolvedValue({ count: 2 });
+    tx = mockDeep<Prisma.TransactionClient>();
+    tx.recipe.updateMany.mockResolvedValue({ count: 2 });
     const consumers = {
-      register: jest.fn(async (d: ConsumerDefinition<FileDeleted>) => {
-        definition = d;
-      }),
+      register: jest.fn(
+        async (
+          d: ConsumerDefinition<FileDeleted, Prisma.TransactionClient>,
+        ) => {
+          definition = d;
+        },
+      ),
     } as unknown as MessageConsumers;
-    await new FileCleanupConsumer(
-      consumers,
-      prisma as unknown as PrismaService,
-    ).onModuleInit();
+    await new FileCleanupConsumer(consumers).onModuleInit();
   });
 
   it("consumes files.file.deleted on meals.file-cleanup", () => {
@@ -40,8 +41,9 @@ describe("FileCleanupConsumer", () => {
   it("clears the cover of every recipe that used the file", async () => {
     await definition.handle({
       data: { fileId: "f1" },
-    } as ReceivedMessage<FileDeleted>);
-    expect(prisma.recipe.updateMany).toHaveBeenCalledWith({
+      tx: tx as Prisma.TransactionClient,
+    } as ReceivedMessage<FileDeleted, Prisma.TransactionClient>);
+    expect(tx.recipe.updateMany).toHaveBeenCalledWith({
       where: { imageFileId: "f1" },
       data: { imageFileId: null },
     });

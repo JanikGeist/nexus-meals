@@ -5,7 +5,7 @@ import type {
   ReceivedMessage,
 } from "@janikgeist/nexus-messaging";
 import { PoisonMessageError } from "@janikgeist/nexus-messaging";
-import type { PrismaService } from "../../src/prisma/prisma.service";
+import type { Prisma } from "@prisma/client";
 import {
   UserCleanupConsumer,
   toUserDeleted,
@@ -13,23 +13,22 @@ import {
 } from "../../src/users/user-cleanup.consumer";
 
 describe("UserCleanupConsumer", () => {
-  let prisma: DeepMockProxy<PrismaService>;
+  let tx: DeepMockProxy<Prisma.TransactionClient>;
   let consumer: UserCleanupConsumer;
-  let definition: ConsumerDefinition<UserDeleted>;
+  let definition: ConsumerDefinition<UserDeleted, Prisma.TransactionClient>;
 
   beforeEach(async () => {
-    prisma = mockDeep<PrismaService>();
-    prisma.$transaction.mockImplementation(((fn: (tx: unknown) => unknown) =>
-      fn(prisma)) as never);
+    tx = mockDeep<Prisma.TransactionClient>();
     const consumers = {
-      register: jest.fn(async (d: ConsumerDefinition<UserDeleted>) => {
-        definition = d;
-      }),
+      register: jest.fn(
+        async (
+          d: ConsumerDefinition<UserDeleted, Prisma.TransactionClient>,
+        ) => {
+          definition = d;
+        },
+      ),
     } as unknown as MessageConsumers;
-    consumer = new UserCleanupConsumer(
-      consumers,
-      prisma as unknown as PrismaService,
-    );
+    consumer = new UserCleanupConsumer(consumers);
     await consumer.onModuleInit();
   });
 
@@ -42,31 +41,31 @@ describe("UserCleanupConsumer", () => {
 
   it("deletes plan weeks, shopping list, meal slots, recipes, then private ingredients", async () => {
     const order: string[] = [];
-    prisma.shoppingList.deleteMany.mockImplementation((() => {
+    tx.shoppingList.deleteMany.mockImplementation((() => {
       order.push("shopping");
       return Promise.resolve({ count: 1 });
     }) as never);
-    prisma.planWeek.deleteMany.mockImplementation((() => {
+    tx.planWeek.deleteMany.mockImplementation((() => {
       order.push("weeks");
       return Promise.resolve({ count: 5 });
     }) as never);
-    prisma.mealSlotTemplate.deleteMany.mockImplementation((() => {
+    tx.mealSlotTemplate.deleteMany.mockImplementation((() => {
       order.push("slots");
       return Promise.resolve({ count: 4 });
     }) as never);
-    prisma.recipe.deleteMany.mockImplementation((() => {
+    tx.recipe.deleteMany.mockImplementation((() => {
       order.push("recipes");
       return Promise.resolve({ count: 3 });
     }) as never);
-    prisma.ingredient.deleteMany.mockImplementation((() => {
+    tx.ingredient.deleteMany.mockImplementation((() => {
       order.push("ingredients");
       return Promise.resolve({ count: 2 });
     }) as never);
     await definition.handle({
       data: { userId: "sub-1" },
-    } as ReceivedMessage<UserDeleted>);
+      tx: tx as Prisma.TransactionClient,
+    } as ReceivedMessage<UserDeleted, Prisma.TransactionClient>);
 
-    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(order).toEqual([
       "weeks",
       "shopping",
@@ -75,12 +74,12 @@ describe("UserCleanupConsumer", () => {
       "ingredients",
     ]);
     const where = { where: { ownerUserId: "sub-1" } };
-    expect(prisma.planWeek.deleteMany).toHaveBeenCalledWith(where);
-    expect(prisma.shoppingList.deleteMany).toHaveBeenCalledWith(where);
-    expect(prisma.mealSlotTemplate.deleteMany).toHaveBeenCalledWith(where);
-    expect(prisma.recipe.deleteMany).toHaveBeenCalledWith(where);
-    expect(prisma.ingredient.deleteMany).toHaveBeenCalledWith(where);
-    await expect(consumer.removeUser("sub-1")).resolves.toEqual({
+    expect(tx.planWeek.deleteMany).toHaveBeenCalledWith(where);
+    expect(tx.shoppingList.deleteMany).toHaveBeenCalledWith(where);
+    expect(tx.mealSlotTemplate.deleteMany).toHaveBeenCalledWith(where);
+    expect(tx.recipe.deleteMany).toHaveBeenCalledWith(where);
+    expect(tx.ingredient.deleteMany).toHaveBeenCalledWith(where);
+    await expect(consumer.removeUser(tx, "sub-1")).resolves.toEqual({
       "plan week(s)": 5,
       "shopping list(s)": 1,
       "meal slot(s)": 4,
