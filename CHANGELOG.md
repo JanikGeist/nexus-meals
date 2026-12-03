@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- The service no longer polls an outbox it never writes to (it only consumes broker messages)
 - Recipe lines and steps are saved with one insert each instead of one per row
 - The recipe list reads a stored excerpt instead of every description; recipes saved before are filled in once in the background after the start
 - Recipes updated at the same moment are listed newest id first (`updated_at DESC, id DESC`), also in search results
