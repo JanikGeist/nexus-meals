@@ -3,7 +3,6 @@ import { AuthzModule } from "@janikgeist/nexus-authz";
 import {
   MessagingModule,
   prismaIdempotencyStore,
-  prismaOutboxStore,
 } from "@janikgeist/nexus-messaging";
 import type { Prisma } from "@prisma/client";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -20,13 +19,9 @@ import { UserCleanupConsumer } from "./users/user-cleanup.consumer";
   imports: [
     PrismaModule,
     AuthzModule.forRoot({ serviceName: "nexus-meals", callsServices: true }),
+    // Meals only consumes; it publishes nothing, so it has no outbox to relay.
     MessagingModule.forRoot({
       serviceName: "meals",
-      outbox: {
-        inject: [PrismaService],
-        useFactory: (prisma: PrismaService) =>
-          prismaOutboxStore<Prisma.TransactionClient>(prisma),
-      },
       idempotency: {
         inject: [PrismaService],
         useFactory: (prisma: PrismaService) =>
