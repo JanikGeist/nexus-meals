@@ -12,7 +12,11 @@ import {
 import type { IngredientsService } from "../../src/ingredients/ingredients.service";
 import type { PrismaService } from "../../src/prisma/prisma.service";
 import type { SaveRecipeDto } from "../../src/recipes/dto/save-recipe.dto";
-import { RecipesService, copyTitle } from "../../src/recipes/recipes.service";
+import {
+  RecipesService,
+  copyTitle,
+  storedExcerpt,
+} from "../../src/recipes/recipes.service";
 import {
   MY_STOCK,
   ONION,
@@ -29,7 +33,7 @@ const summaryRow = () => ({
   basePortions: 4,
   timeMinutes: null,
   imageFileId: null,
-  descriptionMd: null,
+  excerpt: null,
   updatedAt: new Date(),
 });
 
@@ -82,14 +86,17 @@ describe("RecipesService", () => {
         descriptionMd: null,
         timeMinutes: null,
         steps: {
-          create: [
-            { position: 0, text: "Slice the onions." },
-            { position: 1, text: "Simmer." },
-          ],
+          createMany: {
+            data: [
+              { position: 0, text: "Slice the onions." },
+              { position: 1, text: "Simmer." },
+            ],
+          },
         },
       });
-      const lines = (data.lines as { create: Record<string, unknown>[] })
-        .create;
+      const lines = (
+        data.lines as { createMany: { data: Record<string, unknown>[] } }
+      ).createMany.data;
       expect(lines[0]).toMatchObject({
         position: 0,
         ingredientId: ONION,
@@ -172,7 +179,7 @@ describe("RecipesService", () => {
       expect(prisma.recipe.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { ownerUserId: OWNER },
-          orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+          orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
           skip: 0,
           take: 24,
         }),
@@ -264,7 +271,7 @@ describe("RecipesService", () => {
       });
       const data = prisma.recipe.update.mock.calls[0]![0].data;
       expect(data.steps).toEqual({
-        create: [{ position: 0, text: "Only step" }],
+        createMany: { data: [{ position: 0, text: "Only step" }] },
       });
       expect(data).toMatchObject({ descriptionMd: null, timeMinutes: null });
     });
@@ -315,7 +322,9 @@ describe("RecipesService", () => {
       expect(data).not.toHaveProperty("imageFileId");
       expect(data).not.toHaveProperty("steps");
       expect(data.lines).toMatchObject({
-        create: [{ position: 0, ingredientId: ONION, unit: "PIECE" }],
+        createMany: {
+          data: [{ position: 0, ingredientId: ONION, unit: "PIECE" }],
+        },
       });
     });
 
@@ -429,6 +438,69 @@ describe("RecipesService", () => {
     });
   });
 
+  describe("stored excerpt", () => {
+    it("is written with the description on create", async () => {
+      prisma.recipe.create.mockResolvedValue(recipeRow() as never);
+      await service.create(OWNER, {
+        ...dto,
+        descriptionMd: "# T\n**Hot** soup",
+      });
+      expect(prisma.recipe.create.mock.calls[0]![0].data).toMatchObject({
+        descriptionMd: "# T\n**Hot** soup",
+        excerpt: "Hot soup",
+      });
+    });
+
+    it("follows a changed description on update, and only then", async () => {
+      prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
+      prisma.recipe.update.mockResolvedValue(recipeRow() as never);
+      await service.update(OWNER, RECIPE_ID, { descriptionMd: "New *text*" });
+      await service.update(OWNER, RECIPE_ID, { descriptionMd: null });
+      await service.update(OWNER, RECIPE_ID, { title: "x" });
+      const calls = prisma.recipe.update.mock.calls.map((c) => c[0].data);
+      expect(calls[0]).toMatchObject({ excerpt: "New text" });
+      expect(calls[1]).toMatchObject({ descriptionMd: null, excerpt: null });
+      expect(calls[2]).not.toHaveProperty("excerpt");
+    });
+
+    it("is copied by duplicate", async () => {
+      prisma.recipe.findFirst.mockResolvedValue(
+        recipeRow({ excerpt: "Hot" }) as never,
+      );
+      prisma.recipe.create.mockResolvedValue(recipeRow() as never);
+      await service.duplicate(OWNER, RECIPE_ID);
+      expect(prisma.recipe.create.mock.calls[0]![0].data).toMatchObject({
+        excerpt: "Hot",
+      });
+    });
+
+    it("tells no description, nothing to preview and text apart", () => {
+      expect(storedExcerpt(null)).toBeNull();
+      expect(storedExcerpt("")).toBeNull();
+      expect(storedExcerpt("![only](x.png)")).toBe("");
+      expect(storedExcerpt("Some *soup*")).toBe("Some soup");
+    });
+
+    it("lists an empty stored excerpt as null", async () => {
+      prisma.recipe.count.mockResolvedValue(1 as never);
+      prisma.recipe.findMany.mockResolvedValue([
+        { ...recipeRow(), excerpt: "" },
+      ] as never);
+      const page = await service.list(OWNER, {});
+      expect(page.items[0]!.excerpt).toBeNull();
+    });
+  });
+
+  describe("nested lines and steps", () => {
+    it("writes nothing nested for a recipe without lines or steps", async () => {
+      prisma.recipe.create.mockResolvedValue(recipeRow() as never);
+      await service.create(OWNER, { ...dto, ingredients: [], steps: [] });
+      const data = prisma.recipe.create.mock.calls[0]![0].data;
+      expect(data.lines).toEqual({});
+      expect(data.steps).toEqual({});
+    });
+  });
+
   describe("duplicate", () => {
     it("copies fields, lines and steps under a (copy) title", async () => {
       prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
@@ -445,14 +517,17 @@ describe("RecipesService", () => {
         kcalPerPortion: 320,
         timeMinutes: 45,
         steps: {
-          create: [
-            { position: 0, text: "Slice the onions." },
-            { position: 1, text: "Simmer." },
-          ],
+          createMany: {
+            data: [
+              { position: 0, text: "Slice the onions." },
+              { position: 1, text: "Simmer." },
+            ],
+          },
         },
       });
-      const lines = (data.lines as { create: Record<string, unknown>[] })
-        .create;
+      const lines = (
+        data.lines as { createMany: { data: Record<string, unknown>[] } }
+      ).createMany.data;
       expect(
         lines.map((l) => [
           l["position"],
@@ -571,11 +646,14 @@ describe("RecipesService", () => {
           basePortions: 1,
           timeMinutes: null,
           imageFileId: IMAGE,
-          descriptionMd: "**Hot** soup",
+          excerpt: "Hot soup",
           updatedAt: new Date(),
         },
       ] as never);
       const page = await service.list(OWNER, {});
+      expect(
+        prisma.recipe.findMany.mock.calls[0]![0]!.select,
+      ).not.toHaveProperty("descriptionMd");
       expect(page.items[0]).not.toHaveProperty("descriptionMd");
       expect(page.items[0]).toMatchObject({
         excerpt: "Hot soup",
