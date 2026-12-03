@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-04
+
 ### Changed
 
 - The service no longer polls an outbox it never writes to (it only consumes broker messages)
@@ -13,6 +15,7 @@ All notable changes to this project are documented here. The format is based on
 - The recipe list reads a stored excerpt instead of every description; recipes saved before are filled in once in the background after the start
 - Recipes updated at the same moment are listed newest id first (`updated_at DESC, id DESC`), also in search results
 - Ingredient search matches name prefixes within the caller's scope first and looks for names that only contain the text when those don't fill the list; equal names are ordered by id
+- Container memory limit lowered from 256 to 192 MiB, with the V8 heap capped at 144 MiB (`NODE_OPTIONS`), and the connection pool set explicitly (`connection_limit=3`, `pool_timeout=10` in the `DATABASE_URL` of `.env.example`) so it no longer depends on the host's CPU count
 
 ## [1.7.0] - 2026-12-02
 
@@ -109,7 +112,8 @@ All notable changes to this project are documented here. The format is based on
 - Recipe cover image
 - Description excerpt on recipe list items
 
-[Unreleased]: https://github.com/JanikGeist/nexus-meals/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-meals/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/JanikGeist/nexus-meals/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.5.1...v1.6.0
