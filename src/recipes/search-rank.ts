@@ -6,7 +6,8 @@ import type { RecipeSort } from "./dto/query-recipes.dto";
  * ingredient name; title matches come first:
  *   1 title equals the text, 2 starts with it, 3 a word in it starts with it,
  *   4 contains it, 5 only an ingredient matched.
- * Within a group the chosen sort applies, then the id. Case and accents are
+ * Within a group the chosen sort applies, then the id (descending with the
+ * newest first, like the list without a search text). Case and accents are
  * ignored, like the database match.
  */
 export interface RecipeHit {
@@ -37,9 +38,10 @@ export function rankRecipeHits<T extends RecipeHit>(
       (a, b) =>
         a.rank - b.rank ||
         (sort === "title"
-          ? foldName(a.hit.title).localeCompare(foldName(b.hit.title))
-          : b.hit.updatedAt.getTime() - a.hit.updatedAt.getTime()) ||
-        (a.hit.id < b.hit.id ? -1 : a.hit.id > b.hit.id ? 1 : 0),
+          ? foldName(a.hit.title).localeCompare(foldName(b.hit.title)) ||
+            compareIds(a.hit.id, b.hit.id)
+          : b.hit.updatedAt.getTime() - a.hit.updatedAt.getTime() ||
+            compareIds(b.hit.id, a.hit.id)),
     )
     .map((r) => r.hit);
 }
@@ -50,4 +52,8 @@ function startsAWord(t: string, q: string): boolean {
     if (!/[\p{L}\p{N}]/u.test(t[i - 1]!)) return true;
   }
   return false;
+}
+
+function compareIds(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }

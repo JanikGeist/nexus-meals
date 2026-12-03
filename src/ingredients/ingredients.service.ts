@@ -24,6 +24,7 @@ import type {
   UpdatedRecipes,
 } from "./dto/ingredient-response.dto";
 import {
+  GLOBAL_SCOPE,
   PRIVATE_LOCALE,
   displayName,
   foldName,
@@ -68,23 +69,39 @@ export class IngredientsService {
 
   /**
    * Global ingredients first, then private ones; within each, names that
-   * start with the query before names that only contain it; then A–Z.
+   * start with the query before names that only contain it; then A–Z, then id.
+   *
+   * Names are matched in `ingredient_names` with the scope inside the filter
+   * (its (scope_key, name) index): a prefix match first, and the slower
+   * contains match only when the prefix hits can't fill the best-ranked group
+   * on their own, since a contains hit would otherwise never be shown.
    */
   async search(
     userId: string,
     query: SearchIngredientsDto,
   ): Promise<IngredientHit[]> {
     const q = query.q ?? "";
-    const candidates = await this.prisma.ingredient.findMany({
-      where: {
-        AND: [
-          scopeWhere(userId, query.scope ?? "all"),
-          q ? { names: { some: { name: { contains: escapeLike(q) } } } } : {},
-        ],
-      },
-      include: { names: true },
-      take: SEARCH_CANDIDATES,
-    });
+    const scope = query.scope ?? "all";
+    const limit = query.limit ?? DEFAULT_SEARCH_LIMIT;
+    const scopeKeys = scopeKeysFor(userId, scope);
+
+    let candidates = await this.candidates(
+      scopeKeys,
+      q ? { startsWith: escapeLike(q) } : undefined,
+    );
+    const topGroup = candidates.filter(
+      (i) => scope !== "all" || i.ownerUserId === null,
+    );
+    if (q && topGroup.length < limit) {
+      candidates = candidates.concat(
+        await this.candidates(
+          scopeKeys,
+          { contains: escapeLike(q) },
+          candidates.map((i) => i.id),
+        ),
+      );
+    }
+
     const folded = foldName(q);
     return candidates
       .map((ingredient) => ({
@@ -101,10 +118,38 @@ export class IngredientsService {
         (a, b) =>
           a.rank[0]! - b.rank[0]! ||
           a.rank[1]! - b.rank[1]! ||
-          a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
+          a.name.localeCompare(b.name, "en", { sensitivity: "base" }) ||
+          (a.ingredient.id < b.ingredient.id ? -1 : 1),
       )
-      .slice(0, query.limit ?? DEFAULT_SEARCH_LIMIT)
+      .slice(0, limit)
       .map(({ ingredient, name }) => toHit(ingredient, name));
+  }
+
+  /**
+   * Up to SEARCH_CANDIDATES ingredients of these scopes with a name matching
+   * `match` (every name when it is undefined), by name, then id.
+   */
+  private async candidates(
+    scopeKeys: string[],
+    match: Prisma.StringFilter | undefined,
+    exclude: string[] = [],
+  ): Promise<WithNames[]> {
+    const names = await this.prisma.ingredientName.findMany({
+      where: {
+        scopeKey: { in: scopeKeys },
+        ...(match ? { name: match } : {}),
+        ...(exclude.length > 0 ? { ingredientId: { notIn: exclude } } : {}),
+      },
+      select: { ingredientId: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: SEARCH_CANDIDATES,
+    });
+    const ids = [...new Set(names.map((n) => n.ingredientId))];
+    if (ids.length === 0) return [];
+    return this.prisma.ingredient.findMany({
+      where: { id: { in: ids } },
+      include: { names: true },
+    });
   }
 
   /** A name equal to a global ingredient's is allowed; equal to another of the user's is 409. */
@@ -284,17 +329,15 @@ export function matchQuality(name: string, folded: string): number {
   return 3;
 }
 
-function scopeWhere(
-  userId: string,
-  scope: IngredientScope,
-): Prisma.IngredientWhereInput {
+/** The name scope keys a search scope covers (see IngredientName.scopeKey). */
+function scopeKeysFor(userId: string, scope: IngredientScope): string[] {
   switch (scope) {
     case "global":
-      return { ownerUserId: null };
+      return [GLOBAL_SCOPE];
     case "private":
-      return { ownerUserId: userId };
+      return [userId];
     default:
-      return { OR: [{ ownerUserId: null }, { ownerUserId: userId }] };
+      return [GLOBAL_SCOPE, userId];
   }
 }
 
