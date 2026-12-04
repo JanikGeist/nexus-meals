@@ -1,7 +1,15 @@
 import { Type } from "class-transformer";
-import { IsInt, IsOptional, IsString, ValidateBy } from "class-validator";
+import {
+  IsInt,
+  IsString,
+  Max,
+  Min,
+  ValidateBy,
+  ValidateIf,
+} from "class-validator";
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import { formatDay, toDateOnly } from "../../common/date";
+import { MAX_ISO_YEAR, MIN_ISO_YEAR } from "../../common/iso-week";
 
 /** A real calendar day as "YYYY-MM-DD" (2026-02-30 is not one). */
 function IsCalendarDay(): PropertyDecorator {
@@ -23,6 +31,9 @@ function IsCalendarDay(): PropertyDecorator {
   });
 }
 
+/** Only undefined may skip validation: `@IsOptional` would let null through. */
+const isGiven = (_: unknown, value: unknown) => value !== undefined;
+
 const DATE_DESCRIPTION =
   "A day inside the week as YYYY-MM-DD (Europe/Berlin calendar, weeks start on Monday), e.g. today's date from nexus_whoami. " +
   "Pass either date or isoYear and isoWeek, never both.";
@@ -37,40 +48,82 @@ const WEEK_DESCRIPTION =
  * Problem Details), since a schema can't say it.
  */
 export class WeekQueryDto {
-  @ApiPropertyOptional({ description: DATE_DESCRIPTION, example: "2026-12-04" })
-  @IsOptional()
+  @ApiPropertyOptional({
+    type: String,
+    format: "date",
+    description: DATE_DESCRIPTION,
+    example: "2026-12-04",
+  })
+  @ValidateIf(isGiven)
   @IsString()
   @IsCalendarDay()
   date?: string;
 
-  @ApiPropertyOptional({ description: YEAR_DESCRIPTION, example: 2026 })
-  @IsOptional()
+  @ApiPropertyOptional({
+    type: "integer",
+    minimum: MIN_ISO_YEAR,
+    maximum: MAX_ISO_YEAR,
+    description: YEAR_DESCRIPTION,
+    example: 2026,
+  })
+  @ValidateIf(isGiven)
   @Type(() => Number)
   @IsInt()
+  @Min(MIN_ISO_YEAR)
+  @Max(MAX_ISO_YEAR)
   isoYear?: number;
 
-  @ApiPropertyOptional({ description: WEEK_DESCRIPTION, example: 49 })
-  @IsOptional()
+  @ApiPropertyOptional({
+    type: "integer",
+    minimum: 1,
+    maximum: 53,
+    description: WEEK_DESCRIPTION,
+    example: 49,
+  })
+  @ValidateIf(isGiven)
   @Type(() => Number)
   @IsInt()
+  @Min(1)
+  @Max(53)
   isoWeek?: number;
 }
 
 /** The same selection in a JSON body (numbers stay numbers). */
 export class WeekBodyDto {
-  @ApiPropertyOptional({ description: DATE_DESCRIPTION, example: "2026-12-04" })
-  @IsOptional()
+  @ApiPropertyOptional({
+    type: String,
+    format: "date",
+    description: DATE_DESCRIPTION,
+    example: "2026-12-04",
+  })
+  @ValidateIf(isGiven)
   @IsString()
   @IsCalendarDay()
   date?: string;
 
-  @ApiPropertyOptional({ description: YEAR_DESCRIPTION, example: 2026 })
-  @IsOptional()
+  @ApiPropertyOptional({
+    type: "integer",
+    minimum: MIN_ISO_YEAR,
+    maximum: MAX_ISO_YEAR,
+    description: YEAR_DESCRIPTION,
+    example: 2026,
+  })
+  @ValidateIf(isGiven)
   @IsInt()
+  @Min(MIN_ISO_YEAR)
+  @Max(MAX_ISO_YEAR)
   isoYear?: number;
 
-  @ApiPropertyOptional({ description: WEEK_DESCRIPTION, example: 49 })
-  @IsOptional()
+  @ApiPropertyOptional({
+    type: "integer",
+    minimum: 1,
+    maximum: 53,
+    description: WEEK_DESCRIPTION,
+    example: 49,
+  })
+  @ValidateIf(isGiven)
   @IsInt()
+  @Min(1)
+  @Max(53)
   isoWeek?: number;
 }

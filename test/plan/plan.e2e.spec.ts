@@ -223,6 +223,10 @@ describe("Plan HTTP (e2e)", () => {
       "?isoYear=2027&isoWeek=53",
       "?isoYear=2026&isoWeek=0",
       "?date=2026-10-07&x=1",
+      "?date=0000-01-01",
+      "?date=9999-12-31",
+      "?isoYear=1999&isoWeek=52",
+      "?isoYear=2026&isoWeek=54",
     ])("GET /plan/week%s is a 400 Problem Details", async (query) => {
       const res = await http()
         .get(`/plan/week${query}`)
@@ -231,6 +235,33 @@ describe("Plan HTTP (e2e)", () => {
       expect(res.headers["content-type"]).toContain("application/problem+json");
       expect(res.body.status).toBe(400);
     });
+
+    it.each([
+      { date: null },
+      { isoYear: null, isoWeek: 41 },
+      { isoYear: 2026, isoWeek: null },
+      { date: "0000-01-01" },
+      { date: "0000-01-02" },
+      { date: "9999-12-31" },
+      { isoYear: 2026.5, isoWeek: 1 },
+      { isoYear: 1999, isoWeek: 52 },
+      { isoYear: 2026, isoWeek: 54 },
+      { date: "2026-10-07", isoYear: 2026, isoWeek: 41 },
+      {},
+    ])(
+      "POST /plan/week/open with %j is a 400 Problem Details",
+      async (body) => {
+        const res = await http()
+          .post("/plan/week/open")
+          .set(IDENTITY)
+          .send(body)
+          .expect(400);
+        expect(res.headers["content-type"]).toContain(
+          "application/problem+json",
+        );
+        expect(res.body.status).toBe(400);
+      },
+    );
 
     it("the path routes still work and also return from and to", async () => {
       const res = await http()

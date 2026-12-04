@@ -21,7 +21,14 @@ export function resolveWeek(selector: WeekSelector): IsoWeek {
       "Send either date or isoYear and isoWeek, not both",
     );
   }
-  if (date !== undefined) return isoWeekOf(toDateOnly(date));
+  if (date !== undefined) {
+    try {
+      return isoWeekOf(toDateOnly(date));
+    } catch {
+      // A year the calendar helpers can't write (0000, 9999).
+      throw new BadRequestException("date is outside the supported weeks");
+    }
+  }
   if (isoYear === undefined || isoWeek === undefined) {
     throw new BadRequestException(
       hasPair

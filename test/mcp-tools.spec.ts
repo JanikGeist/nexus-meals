@@ -194,6 +194,50 @@ describe("MCP tools", () => {
     }
   });
 
+  it("types the week selector for the tool schema: a date, and integers within the supported weeks", () => {
+    const operation = (path: string, method: string) =>
+      (
+        document.paths[path] as unknown as Record<
+          string,
+          {
+            parameters?: Array<{
+              name: string;
+              schema?: Record<string, unknown>;
+            }>;
+            requestBody?: unknown;
+          }
+        >
+      )[method]!;
+    const query = Object.fromEntries(
+      (operation("/plan/week", "get").parameters ?? []).map((p) => [
+        p.name,
+        p.schema,
+      ]),
+    );
+    expect(query["date"]).toMatchObject({ type: "string", format: "date" });
+    expect(query["isoYear"]).toMatchObject({
+      type: "integer",
+      minimum: 2000,
+      maximum: 2100,
+    });
+    expect(query["isoWeek"]).toMatchObject({
+      type: "integer",
+      minimum: 1,
+      maximum: 53,
+    });
+    const body = (
+      document as unknown as {
+        components: { schemas: Record<string, { properties?: object }> };
+      }
+    ).components.schemas["WeekBodyDto"]!.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(body["date"]).toMatchObject({ type: "string", format: "date" });
+    expect(body["isoYear"]).toMatchObject({ type: "integer", minimum: 2000 });
+    expect(body["isoWeek"]).toMatchObject({ type: "integer", maximum: 53 });
+  });
+
   it("gives every id field of a tool's input format uuid", () => {
     const schemas = (
       document as unknown as {

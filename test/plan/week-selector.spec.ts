@@ -30,4 +30,11 @@ describe("resolveWeek", () => {
   ])("refuses %s", (_case, selector) => {
     expect(() => resolveWeek(selector)).toThrow(BadRequestException);
   });
+
+  it.each(["0000-01-01", "0000-01-02"])(
+    "turns the date %s, whose ISO week is in year -1, into a 400",
+    (date) => {
+      expect(() => resolveWeek({ date })).toThrow(BadRequestException);
+    },
+  );
 });
