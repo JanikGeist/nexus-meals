@@ -381,6 +381,15 @@ const OWN: Array<{ operation: string; call: () => Call }> = [
     operation: "POST /shopping/remove-ticked",
     call: () => ({ path: "/shopping/remove-ticked" }),
   },
+  {
+    // Bob has no ticked lines, so his count of 0 matches 0 and removes
+    // nothing of Alice's; a count of hers would be a 409.
+    operation: "POST /shopping/ticked/remove",
+    call: () => ({
+      path: "/shopping/ticked/remove",
+      body: { expectedCount: 0 },
+    }),
+  },
 ];
 
 /**

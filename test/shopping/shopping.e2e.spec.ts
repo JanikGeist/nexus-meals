@@ -206,6 +206,65 @@ describe("Shopping HTTP (e2e)", () => {
     await http().get("/shopping/ticked").expect(401);
   });
 
+  describe("POST /shopping/ticked/remove", () => {
+    const post = (body?: unknown) => {
+      const req = http().post("/shopping/ticked/remove").set(IDENTITY);
+      return body === undefined ? req : req.send(body as object);
+    };
+    const withList = (ticked: number) => {
+      prisma.shoppingList.findUnique.mockResolvedValue({ id: "l1" } as never);
+      prisma.$transaction.mockImplementationOnce(((
+        fn: (tx: unknown) => unknown,
+      ) => fn(prisma)) as never);
+      prisma.shoppingLine.count.mockResolvedValue(ticked);
+      prisma.shoppingLine.deleteMany.mockClear();
+      prisma.shoppingLine.deleteMany.mockResolvedValue({
+        count: ticked,
+      });
+    };
+
+    it("removes the ticked lines when the count matches", async () => {
+      withList(3);
+      const res = await post({ expectedCount: 3 }).expect(200);
+      expect(res.body).toEqual({ removed: 3 });
+      expect(prisma.shoppingLine.deleteMany).toHaveBeenCalledTimes(1);
+    });
+
+    it("answers 409 and removes nothing when the count differs", async () => {
+      withList(4);
+      const res = await post({ expectedCount: 3 }).expect(409);
+      expect(res.type).toBe("application/problem+json");
+      expect(res.body.type).toContain("/problems/ticked-lines-changed");
+      expect(prisma.shoppingLine.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it("answers 409 for a missing list unless 0 was expected", async () => {
+      await post({ expectedCount: 2 }).expect(409);
+      expect((await post({ expectedCount: 0 }).expect(200)).body).toEqual({
+        removed: 0,
+      });
+    });
+
+    it.each([
+      ["no body", undefined],
+      ["a missing expectedCount", {}],
+      ["null", { expectedCount: null }],
+      ["a negative count", { expectedCount: -1 }],
+      ["a float", { expectedCount: 1.5 }],
+      ["a string", { expectedCount: "2" }],
+      ["too many", { expectedCount: 1001 }],
+    ])("rejects %s", async (_label, body) => {
+      await post(body).expect(400);
+    });
+
+    it("requires the forwarded identity", async () => {
+      await http()
+        .post("/shopping/ticked/remove")
+        .send({ expectedCount: 0 })
+        .expect(401);
+    });
+  });
+
   it("DELETE /shopping/lines/:id still answers 204, or 404 for a line that isn't the caller's", async () => {
     prisma.shoppingLine.findFirst.mockResolvedValue(null);
     await http().delete(`/shopping/lines/${ONION}`).set(IDENTITY).expect(404);

@@ -1,13 +1,16 @@
 import { Transform } from "class-transformer";
 import {
   IsBoolean,
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from "class-validator";
-import { ApiPropertyOptional } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { IsAmount } from "../../common/amount";
 import { IsUnitCode, UNIT_CODES, type Unit } from "../../units/units";
 
@@ -118,15 +121,33 @@ export class ShoppingListView {
   counts!: { total: number; ticked: number };
 }
 
+export const TICKED_COUNT_MAX = 1000;
+
+/** Body of POST /shopping/ticked/remove: the count the user approved. */
+export class RemoveTickedDto {
+  @ApiProperty({
+    type: "integer",
+    minimum: 0,
+    maximum: TICKED_COUNT_MAX,
+    description:
+      "How many ticked lines are to be removed: pass the count you read from meals_shopping_ticked. Nothing is removed (409) if the number of ticked lines is different now.",
+  })
+  @IsInt()
+  @Min(0)
+  @Max(TICKED_COUNT_MAX)
+  expectedCount!: number;
+}
+
 export class RemovedCount {
   removed!: number;
 }
 
-/** What `POST /shopping/remove-ticked` would remove: the approval page shows it. */
+/** What `POST /shopping/ticked/remove` would remove: the approval page shows it. */
 export class TickedLinesView {
   /** E.g. "3 ticked lines". */
   title!: string;
   /** The names of the ticked lines, shortened to fit one line. */
   summary!: string;
+  /** Pass this as `expectedCount` to `POST /shopping/ticked/remove`. */
   count!: number;
 }

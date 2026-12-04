@@ -12,6 +12,7 @@ import {
 import { UuidParam } from "@janikgeist/nexus-http";
 import {
   ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiParam,
   ApiCreatedResponse,
   ApiNoContentResponse,
@@ -30,6 +31,7 @@ import { McpTool } from "@janikgeist/nexus-authz/mcp";
 import {
   AddItemDto,
   RemovedCount,
+  RemoveTickedDto,
   ShoppingLineView,
   ShoppingListView,
   TickedLinesView,
@@ -71,13 +73,13 @@ export class ShoppingController {
   @Get("ticked")
   @ApiOperation({
     summary:
-      "How many lines are ticked, with their names (what remove-ticked would remove)",
+      "How many lines are ticked, with their names (what removing them would remove)",
   })
   @ApiOkResponse({ type: TickedLinesView })
   @McpTool({
     name: "shopping_ticked",
     description:
-      "The ticked lines of the user's shopping list: how many (count) and their names (summary). What meals_shopping_remove_ticked would remove; read-only.",
+      "The ticked lines of the user's shopping list: how many (count) and their names (summary). Pass its count as expectedCount to meals_shopping_remove_ticked, which removes them; read-only.",
   })
   ticked(@CurrentIdentity() identity: Identity) {
     return this.shopping.ticked(identity.userId);
@@ -229,10 +231,27 @@ export class ShoppingController {
   @HttpCode(200)
   @ApiOperation({ summary: "Remove all ticked lines" })
   @ApiOkResponse({ type: RemovedCount })
+  removeTicked(@CurrentIdentity() identity: Identity) {
+    return this.shopping.removeTicked(identity.userId);
+  }
+
+  // The AI connector's own route: the approval covers the count in the body.
+  @Post("ticked/remove")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Remove the ticked lines if there are exactly expectedCount",
+  })
+  @ApiOkResponse({ type: RemovedCount })
+  @ApiBadRequestResponse({ description: "expectedCount is not an integer" })
+  @ApiConflictResponse({
+    description:
+      "The number of ticked lines differs from expectedCount (problem type ticked-lines-changed); nothing is removed",
+  })
   @McpTool({
     name: "shopping_remove_ticked",
     description:
-      "Removes every ticked line from the user's shopping list (see meals_shopping_ticked for which); unticked lines stay. " +
+      "Removes the ticked lines from the user's shopping list; unticked lines stay. Read meals_shopping_ticked first and pass its count as expectedCount; " +
+      "fails with 409 and removes nothing if the ticked lines changed since. " +
       "The user approves it on an approval page first, which names the ticked lines; if the result says approval is needed, tell them and call this " +
       "again once they approved. Returns how many lines were removed.",
     scope: "meals:write",
@@ -250,8 +269,14 @@ export class ShoppingController {
     destructiveHint: true,
     idempotentHint: true,
   })
-  removeTicked(@CurrentIdentity() identity: Identity) {
-    return this.shopping.removeTicked(identity.userId);
+  removeTickedExpecting(
+    @CurrentIdentity() identity: Identity,
+    @Body() dto: RemoveTickedDto,
+  ) {
+    return this.shopping.removeTickedExpecting(
+      identity.userId,
+      dto.expectedCount,
+    );
   }
 
   @Delete("lines")
