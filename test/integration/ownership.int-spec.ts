@@ -196,6 +196,11 @@ const FOREIGN: Case[] = [
     status: 404,
   },
   {
+    operation: "GET /shopping/lines/{id}",
+    call: (a) => ({ path: `/shopping/lines/${a.line}` }),
+    status: 404,
+  },
+  {
     operation: "DELETE /shopping/lines/{id}",
     call: (a) => ({ path: `/shopping/lines/${a.line}` }),
     status: 404,
@@ -365,12 +370,25 @@ const OWN: Array<{ operation: string; call: () => Call }> = [
     }),
   },
   {
+    operation: "GET /shopping/ticked",
+    call: () => ({ path: "/shopping/ticked" }),
+  },
+  {
     operation: "DELETE /shopping/lines",
     call: () => ({ path: "/shopping/lines" }),
   },
   {
     operation: "POST /shopping/remove-ticked",
     call: () => ({ path: "/shopping/remove-ticked" }),
+  },
+  {
+    // Bob has no ticked lines, so his count of 0 matches 0 and removes
+    // nothing of Alice's; a count of hers would be a 409.
+    operation: "POST /shopping/ticked/remove",
+    call: () => ({
+      path: "/shopping/ticked/remove",
+      body: { expectedCount: 0 },
+    }),
   },
 ];
 
