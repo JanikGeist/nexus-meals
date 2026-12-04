@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
+import { ProblemException, problemType } from "@janikgeist/nexus-http";
 import { formatAmount, parseAmount } from "../common/amount";
 import { isDeadlock } from "../common/prisma-errors";
 import { displayName } from "../ingredients/ingredient-names";
@@ -106,11 +107,12 @@ export class ShoppingService {
   async ticked(ownerUserId: string): Promise<TickedLinesView> {
     const lines = (await this.get(ownerUserId)).lines.filter((l) => l.ticked);
     const names = lines.map((l) => l.name).join(", ");
+    const chars = Array.from(names);
     return {
       title: `${lines.length} ticked ${lines.length === 1 ? "line" : "lines"}`,
       summary:
-        names.length > TICKED_SUMMARY_MAX
-          ? `${names.slice(0, TICKED_SUMMARY_MAX - 1)}…`
+        chars.length > TICKED_SUMMARY_MAX
+          ? `${chars.slice(0, TICKED_SUMMARY_MAX - 1).join("")}…`
           : names,
       count: lines.length,
     };
@@ -212,6 +214,35 @@ export class ShoppingService {
 
   removeTicked(ownerUserId: string): Promise<RemovedCount> {
     return this.removeWhere(ownerUserId, { ticked: true });
+  }
+
+  /**
+   * Removes the ticked lines only if there are exactly `expectedCount` of
+   * them (counted under the list lock): otherwise 409 and nothing changes.
+   */
+  async removeTickedExpecting(
+    ownerUserId: string,
+    expectedCount: number,
+  ): Promise<RemovedCount> {
+    const list = await this.prisma.shoppingList.findUnique({
+      where: { ownerUserId },
+      select: { id: true },
+    });
+    if (!list) {
+      if (expectedCount === 0) return { removed: 0 };
+      throw tickedChanged(0);
+    }
+    return this.write(async (tx) => {
+      await lockList(tx, list.id);
+      const ticked = await tx.shoppingLine.count({
+        where: { listId: list.id, ticked: true },
+      });
+      if (ticked !== expectedCount) throw tickedChanged(ticked);
+      const { count } = await tx.shoppingLine.deleteMany({
+        where: { listId: list.id, ticked: true },
+      });
+      return { removed: count };
+    });
   }
 
   clear(ownerUserId: string): Promise<RemovedCount> {
@@ -324,4 +355,15 @@ export function toView(row: LineRow): ShoppingLineView {
       unit: s.unit,
     })),
   };
+}
+
+function tickedChanged(ticked: number): ProblemException {
+  return new ProblemException({
+    status: 409,
+    type: problemType("ticked-lines-changed"),
+    title: "Ticked lines changed",
+    detail:
+      "The number of ticked lines is not the one that was approved. Nothing was removed. Read meals_shopping_ticked again and ask again.",
+    extensions: { ticked },
+  });
 }

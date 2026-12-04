@@ -259,6 +259,29 @@ describe("ShoppingService", () => {
       });
     });
 
+    it("removes the ticked lines only when their number is the expected one", async () => {
+      prisma.shoppingLine.count.mockResolvedValue(2);
+      prisma.shoppingLine.deleteMany.mockResolvedValue({ count: 2 });
+      await expect(service.removeTickedExpecting(OWNER, 2)).resolves.toEqual({
+        removed: 2,
+      });
+      expect(prisma.shoppingLine.deleteMany).toHaveBeenCalledWith({
+        where: { listId: LIST, ticked: true },
+      });
+    });
+
+    it("409s and removes nothing when more or fewer lines are ticked", async () => {
+      prisma.shoppingLine.deleteMany.mockClear();
+      prisma.shoppingLine.count.mockResolvedValue(3);
+      await expect(
+        service.removeTickedExpecting(OWNER, 2),
+      ).rejects.toMatchObject({ status: 409 });
+      await expect(
+        service.removeTickedExpecting(OWNER, 5),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(prisma.shoppingLine.deleteMany).not.toHaveBeenCalled();
+    });
+
     it("clears every line", async () => {
       prisma.shoppingLine.deleteMany.mockResolvedValue({ count: 7 });
       await expect(service.clear(OWNER)).resolves.toEqual({ removed: 7 });

@@ -85,7 +85,7 @@ describe("MCP tools", () => {
       "POST /recipes/text-only recipe_create",
       "POST /shopping/add-from-plan shopping_add_from_plan",
       "POST /shopping/items shopping_add",
-      "POST /shopping/remove-ticked shopping_remove_ticked",
+      "POST /shopping/ticked/remove shopping_remove_ticked",
     ]);
   });
 
@@ -146,7 +146,7 @@ describe("MCP tools", () => {
         details: ["quantity", "unit", "ticked"],
       },
     });
-    expect(extension("/shopping/remove-ticked", "post")).toMatchObject({
+    expect(extension("/shopping/ticked/remove", "post")).toMatchObject({
       sensitive: true,
       destructiveHint: true,
       scope: "meals:write",
@@ -157,7 +157,8 @@ describe("MCP tools", () => {
         consequence: { path: "/api/meals/shopping/ticked", count: "count" },
       },
     });
-    // Clearing the whole list stays web-only.
+    // The web route (no count) and clearing the whole list stay web-only.
+    expect(extension("/shopping/remove-ticked", "post")).toBeUndefined();
     expect(extension("/shopping/lines", "delete")).toBeUndefined();
   });
 

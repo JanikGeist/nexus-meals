@@ -338,13 +338,14 @@ const OWN: Array<{ operation: string; call: () => Call }> = [
     }),
   },
   {
-    // Alice plans in this week too: Bob sees and clears nothing of hers.
+    // 2026-10-19 is Monday (day 1) of 2026-W43, the day Alice has an entry on:
+    // Bob sees and clears nothing of hers.
     operation: "GET /plan/days/{date}",
-    call: () => ({ path: "/plan/days/2026-10-20" }),
+    call: () => ({ path: "/plan/days/2026-10-19" }),
   },
   {
     operation: "DELETE /plan/days/{date}/entries",
-    call: () => ({ path: "/plan/days/2026-10-20/entries" }),
+    call: () => ({ path: "/plan/days/2026-10-19/entries" }),
   },
   {
     operation: "GET /plan/weeks/{isoYear}/{isoWeek}/suggestions",
@@ -379,6 +380,15 @@ const OWN: Array<{ operation: string; call: () => Call }> = [
   {
     operation: "POST /shopping/remove-ticked",
     call: () => ({ path: "/shopping/remove-ticked" }),
+  },
+  {
+    // Bob has no ticked lines, so his count of 0 matches 0 and removes
+    // nothing of Alice's; a count of hers would be a 409.
+    operation: "POST /shopping/ticked/remove",
+    call: () => ({
+      path: "/shopping/ticked/remove",
+      body: { expectedCount: 0 },
+    }),
   },
 ];
 
