@@ -56,6 +56,8 @@ describe("WeeksService", () => {
         isoYear: 2026,
         isoWeek: 53,
         weekStart: "2026-12-28",
+        from: "2026-12-28",
+        to: "2027-01-03",
         entries: [],
       });
       expect(view.days[6]).toBe("2027-01-03");

@@ -32,6 +32,8 @@ const week = (over: Partial<WeekView> = {}): WeekView =>
     isoYear: 2026,
     isoWeek: 41,
     weekStart: "2026-10-05",
+    from: "2026-10-05",
+    to: "2026-10-11",
     days: [],
     slots: [
       { id: "b", name: "Breakfast", kcalTarget: 500, position: 0 },

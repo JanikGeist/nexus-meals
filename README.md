@@ -13,8 +13,12 @@ Users are identified by the Keycloak access token Traefik passes on
 (`X-Auth-Request-Access-Token`), verified against the realm's JWKS; every query
 is scoped to its `sub`. Recipe cover images are stored in the user's files in
 [nexus-files](https://github.com/JanikGeist/nexus-files). Routes marked
-`@McpTool` are offered as `meals.*` tools by
-[nexus-mcp](https://github.com/JanikGeist/nexus-mcp). Days are Europe/Berlin.
+`@McpTool` are offered as `meals_*` tools by
+[nexus-mcp](https://github.com/JanikGeist/nexus-mcp); where an AI client needs a
+different shape than the web app, the tool has its own route
+(`POST /recipes/text-only`, `GET /plan/week`, `POST /plan/week/open`) and the
+web route is not a tool. Days are Europe/Berlin; week responses carry `from`
+(Monday) and `to` (Sunday) next to `weekStart` and `days`.
 
 ## Ingredient data
 

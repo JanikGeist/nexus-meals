@@ -44,6 +44,8 @@ import {
   WeekSlotView,
   WeekView,
 } from "./dto/week-response.dto";
+import { WeekBodyDto, WeekQueryDto } from "./dto/week-selector.dto";
+import { resolveWeek } from "./week-selector";
 import { SuggestionList, SuggestionsQueryDto } from "./dto/suggestions.dto";
 import { EntriesService } from "./entries.service";
 import { SuggestionsService } from "./suggestions.service";
@@ -77,6 +79,57 @@ export class PlanController {
     private readonly suggestions: SuggestionsService,
   ) {}
 
+  @Get("week")
+  @ApiOperation({
+    summary:
+      "A week picked by a day inside it (date) or by isoYear + isoWeek; the AI connector's `week`",
+  })
+  @ApiOkResponse({ type: WeekView })
+  @ApiBadRequestResponse({
+    description: "Both or neither of date and isoYear + isoWeek, or not a week",
+  })
+  @McpTool({
+    name: "week",
+    description:
+      "The user's meal plan for one week. Pass date (any day inside the week as YYYY-MM-DD, e.g. today's date from nexus_whoami) " +
+      "or isoYear (e.g. 2026) and isoWeek (1-53), never both. Weeks run Monday to Sunday in Europe/Berlin. " +
+      "Returns from and to (the week's Monday and Sunday), the meals (slots) with their kcal targets, the planned entries per day " +
+      "(day 1 = Monday … 7 = Sunday; a recipe with portions, or a one-off item) and kcal totals per day. " +
+      "If materialized is false the slots are still templates without ids; call meals_plan_open_week before planning into that week.",
+  })
+  getWeek(@CurrentIdentity() identity: Identity, @Query() query: WeekQueryDto) {
+    const { isoYear, isoWeek } = resolveWeek(query);
+    return this.weeks.get(identity.userId, isoYear, isoWeek);
+  }
+
+  @Post("week/open")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Give a week (picked by date or isoYear + isoWeek) its own copy of the meals (idempotent); the AI connector's `plan_open_week`",
+  })
+  @ApiOkResponse({ type: WeekView })
+  @ApiBadRequestResponse({
+    description: "Both or neither of date and isoYear + isoWeek, or not a week",
+  })
+  @ApiConflictResponse({
+    description: "No meals set up (problem type no-slots)",
+  })
+  @McpTool({
+    name: "plan_open_week",
+    description:
+      "Prepares one week for planning by giving it its own copy of the user's meals (nothing changes if it already has them). " +
+      "Pass date (any day inside the week as YYYY-MM-DD, e.g. today's date from nexus_whoami) or isoYear and isoWeek, never both. " +
+      "Weeks run Monday to Sunday in Europe/Berlin. Returns the week like meals_week, now with slot ids for meals_plan_add.",
+    scope: "meals:write",
+    destructiveHint: false,
+    idempotentHint: true,
+  })
+  openWeek(@CurrentIdentity() identity: Identity, @Body() dto: WeekBodyDto) {
+    const { isoYear, isoWeek } = resolveWeek(dto);
+    return this.weeks.materialize(identity.userId, isoYear, isoWeek);
+  }
+
   @Get(WEEK)
   @ApiOperation({
     summary:
@@ -85,13 +138,6 @@ export class PlanController {
   @ApiOkResponse({ type: WeekView })
   @ApiBadRequestResponse({ description: "Not an ISO week" })
   @WeekParams()
-  @McpTool({
-    name: "week",
-    description:
-      "The user's meal plan for an ISO week (isoYear e.g. 2026, isoWeek 1-53; days are Europe/Berlin, Monday first): " +
-      "the meals (slots) with their kcal targets, the planned entries per day (recipe with portions, or a one-off item) and kcal totals per day. " +
-      "If materialized is false the slots are still templates without ids; call meals.plan_open_week before planning into that week.",
-  })
   get(
     @CurrentIdentity() identity: Identity,
     @WeekPartParam("isoYear", /^\d{4}$/) isoYear: number,
@@ -109,15 +155,6 @@ export class PlanController {
     description: "No meals set up (problem type no-slots)",
   })
   @WeekParams()
-  @McpTool({
-    name: "plan_open_week",
-    description:
-      "Prepares an ISO week for planning by giving it its own copy of the user's meals (nothing changes if it already has them). " +
-      "Returns the week like meals.week, now with slot ids for meals.plan_add.",
-    scope: "meals:write",
-    destructiveHint: false,
-    idempotentHint: true,
-  })
   materialize(
     @CurrentIdentity() identity: Identity,
     @WeekPartParam("isoYear", /^\d{4}$/) isoYear: number,
@@ -226,8 +263,9 @@ export class PlanController {
   @McpTool({
     name: "plan_add",
     description:
-      "Plans something into a meal of a day: weekSlotId is a slot id from meals.week (of an opened week), day is 1 = Monday … 7 = Sunday. " +
-      "Either a recipe (recipeId from meals.recipes, portions as whole number) or a one-off item (oneOffName and its total oneOffKcal).",
+      "Plans something into a meal of a day: weekSlotId is a slot id from meals_week (of a week opened with meals_plan_open_week), day is 1 = Monday … 7 = Sunday. " +
+      "Send either recipeId (from meals_recipes) with portions (a whole number), or oneOffName with its total oneOffKcal; never both kinds, " +
+      "and a recipe needs portions while a one-off needs both of its fields.",
     scope: "meals:write",
   })
   createEntry(

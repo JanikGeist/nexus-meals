@@ -9,10 +9,16 @@ All notable changes to this project are documented here. The format is based on
 ### Added
 
 - `PATCH /recipes/{id}/details` (the AI connector's `recipe_update`, scalar fields only) and `PATCH /recipes/{id}/content` (the new `recipe_replace_content` tool: description, ingredients and steps, needs the user's approval and the `updatedAt` the caller read)
+- `from` and `to` (the week's Monday and Sunday) on every week response
+- `GET /plan/week` and `POST /plan/week/open`: a week picked by `date` (any day in it) or by `isoYear` + `isoWeek`; both or neither is a 400. The AI connector's `week` and `plan_open_week` use them
+- `POST /recipes/text-only`: a recipe without a cover image (`imageFileId` is not accepted). The AI connector's `recipe_create` uses it
 - Optional `ifUpdatedAt` on `PATCH /recipes/{id}`: a recipe changed since answers 409 (`recipe-changed`, with the current `updatedAt`) instead of being overwritten
 
 ### Changed
 
+- The AI connector's tool descriptions name other tools as `meals_*`, `todos_*` and `nexus_*` (no dots), explain the either/or of the week and plan tools, and say exactly how shopping items merge and which lines can change their amount; id fields are marked `format: uuid` in the OpenAPI document
+- `POST /recipes`, `GET`/`PUT /plan/weeks/{isoYear}/{isoWeek}` are no longer AI tools (the new AI-only routes replace them); the web app's routes are unchanged
+- The approval page for deleting a recipe also shows its time
 - The AI connector's recipe edit is split: `recipe_update` changes the title, portions, kcal and time only, and replacing a recipe's description, ingredients or steps is the approval-gated `recipe_replace_content`
 
 ## [1.8.0] - 2026-12-04
