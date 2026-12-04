@@ -18,7 +18,8 @@ is scoped to its `sub`. Recipe cover images are stored in the user's files in
 different shape than the web app, the tool has its own route
 (`POST /recipes/text-only`, `GET /plan/week`, `POST /plan/week/open`,
 `GET /plan/week/suggestions`, `GET`/`DELETE /plan/days/{date}`) and the
-web route is not a tool; removing a plan entry or clearing a day is a sensitive
+web route is not a tool; removing a plan entry, clearing a day, removing a shopping line or
+removing all ticked lines (`GET /shopping/ticked` shows which) is a sensitive
 tool that needs the user's approval first. Days are Europe/Berlin; week responses carry `from`
 (Monday) and `to` (Sunday) next to `weekStart` and `days`.
 

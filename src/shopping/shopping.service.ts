@@ -16,6 +16,7 @@ import type {
   RemovedCount,
   ShoppingLineView,
   ShoppingListView,
+  TickedLinesView,
   UpdateLineDto,
 } from "./dto/shopping.dto";
 import {
@@ -29,6 +30,7 @@ import {
 type Tx = Prisma.TransactionClient;
 
 const DEADLOCK_RETRIES = 2;
+const TICKED_SUMMARY_MAX = 200;
 
 const lineFields = {
   id: true,
@@ -87,6 +89,30 @@ export class ShoppingService {
         total: lines.length,
         ticked: lines.filter((l) => l.ticked).length,
       },
+    };
+  }
+
+  /** One line, 404 for someone else's. */
+  async getLine(ownerUserId: string, id: string): Promise<ShoppingLineView> {
+    const row = await this.prisma.shoppingLine.findFirst({
+      where: { id, list: { ownerUserId } },
+      select: lineFields,
+    });
+    if (!row) throw new NotFoundException("Line not found");
+    return toView(row);
+  }
+
+  /** What `removeTicked` would remove: how many lines and their names. */
+  async ticked(ownerUserId: string): Promise<TickedLinesView> {
+    const lines = (await this.get(ownerUserId)).lines.filter((l) => l.ticked);
+    const names = lines.map((l) => l.name).join(", ");
+    return {
+      title: `${lines.length} ticked ${lines.length === 1 ? "line" : "lines"}`,
+      summary:
+        names.length > TICKED_SUMMARY_MAX
+          ? `${names.slice(0, TICKED_SUMMARY_MAX - 1)}…`
+          : names,
+      count: lines.length,
     };
   }
 

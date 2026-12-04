@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format is based on
 - Optional `ifUpdatedAt` on `PATCH /recipes/{id}`: a recipe changed since answers 409 (`recipe-changed`, with the current `updatedAt`) instead of being overwritten
 
 - The AI connector can edit the meal plan: `plan_update` (`PATCH /plan/entries/{id}`: move an entry to another day or meal, change portions), `plan_remove` (`DELETE /plan/entries/{id}`) and `plan_clear` (`DELETE /plan/days/{date}/entries`, one calendar day), both of which need the user's approval, `plan_entry` and `plan_day` (`GET /plan/entries/{id}`, `GET /plan/days/{date}`: what the approval pages show), `plan_suggestions` (`GET /plan/week/suggestions`: recipes that fit a meal's remaining kcal, the week picked by `date` or `isoYear` + `isoWeek`), and `shopping_plan_candidates` / `shopping_add_from_plan` to put planned days on the shopping list
+- The AI connector can tidy the shopping list: `shopping_remove` (`DELETE /shopping/lines/{id}`) and `shopping_remove_ticked` (`POST /shopping/remove-ticked`) both need the user's approval; `GET /shopping/lines/{id}` (`shopping_line`) and the new `GET /shopping/ticked` (`shopping_ticked`: how many lines are ticked and their names) are what the approval pages show
 - `GET /shopping/plan-candidates` also takes `date` (any day in the week) instead of `isoYear` + `isoWeek`
 
 ### Changed

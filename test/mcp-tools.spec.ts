@@ -61,6 +61,7 @@ describe("MCP tools", () => {
       "DELETE /plan/days/{date}/entries plan_clear",
       "DELETE /plan/entries/{id} plan_remove",
       "DELETE /recipes/{id} recipe_delete",
+      "DELETE /shopping/lines/{id} shopping_remove",
       "GET /ingredients ingredients",
       "GET /plan/days/{date} plan_day",
       "GET /plan/entries/{id} plan_entry",
@@ -70,7 +71,9 @@ describe("MCP tools", () => {
       "GET /recipes/{id} recipe",
       "GET /recipes/{id}/plan-usage recipe_plan_usage",
       "GET /shopping shopping_list",
+      "GET /shopping/lines/{id} shopping_line",
       "GET /shopping/plan-candidates shopping_plan_candidates",
+      "GET /shopping/ticked shopping_ticked",
       "GET /units units",
       "PATCH /plan/entries/{id} plan_update",
       "PATCH /recipes/{id}/content recipe_replace_content",
@@ -82,6 +85,7 @@ describe("MCP tools", () => {
       "POST /recipes/text-only recipe_create",
       "POST /shopping/add-from-plan shopping_add_from_plan",
       "POST /shopping/items shopping_add",
+      "POST /shopping/remove-ticked shopping_remove_ticked",
     ]);
   });
 
@@ -129,6 +133,32 @@ describe("MCP tools", () => {
       "sensitive",
       true,
     );
+  });
+
+  it("asks the user before a shopping line or all ticked lines are removed, showing which", () => {
+    expect(extension("/shopping/lines/{id}", "delete")).toMatchObject({
+      sensitive: true,
+      destructiveHint: true,
+      scope: "meals:write",
+      preview: {
+        path: "/api/meals/shopping/lines/{id}",
+        title: "name",
+        details: ["quantity", "unit", "ticked"],
+      },
+    });
+    expect(extension("/shopping/remove-ticked", "post")).toMatchObject({
+      sensitive: true,
+      destructiveHint: true,
+      scope: "meals:write",
+      preview: {
+        path: "/api/meals/shopping/ticked",
+        title: "title",
+        details: ["summary"],
+        consequence: { path: "/api/meals/shopping/ticked", count: "count" },
+      },
+    });
+    // Clearing the whole list stays web-only.
+    expect(extension("/shopping/lines", "delete")).toBeUndefined();
   });
 
   it("asks the user before a recipe's content is replaced", () => {
@@ -190,7 +220,6 @@ describe("MCP tools", () => {
     expect(extension("/recipes/{id}/duplicate", "post")).toBeUndefined();
     expect(extension("/ingredients/{id}", "patch")).toBeUndefined();
     expect(extension("/ingredients/{id}", "delete")).toBeUndefined();
-    expect(extension("/shopping/lines/{id}", "delete")).toBeUndefined();
     // The web's week-path routes are not tools (the AI-only date routes are).
     expect(
       extension("/plan/weeks/{isoYear}/{isoWeek}/entries", "delete"),
@@ -260,6 +289,12 @@ describe("MCP tools", () => {
     expect(by("shopping_add_from_plan")).toContain("twice");
     expect(by("plan_clear")).toContain("meals_plan_day");
     expect(by("plan_remove")).toContain("approval");
+    expect(by("shopping_remove")).toContain("meals_shopping_list");
+    expect(by("shopping_remove")).toContain("approval");
+    expect(by("shopping_remove")).toContain("meals_shopping_remove_ticked");
+    expect(by("shopping_remove_ticked")).toContain("meals_shopping_ticked");
+    expect(by("shopping_ticked")).toContain("meals_shopping_remove_ticked");
+    expect(by("shopping_line")).toContain("meals_shopping_list");
   });
 
   it("types the inputs of the new plan tools for the tool schema", () => {

@@ -196,6 +196,11 @@ const FOREIGN: Case[] = [
     status: 404,
   },
   {
+    operation: "GET /shopping/lines/{id}",
+    call: (a) => ({ path: `/shopping/lines/${a.line}` }),
+    status: 404,
+  },
+  {
     operation: "DELETE /shopping/lines/{id}",
     call: (a) => ({ path: `/shopping/lines/${a.line}` }),
     status: 404,
@@ -362,6 +367,10 @@ const OWN: Array<{ operation: string; call: () => Call }> = [
     call: () => ({
       path: `/shopping/plan-candidates?isoYear=${YEAR}&isoWeek=${WEEK}&days=1`,
     }),
+  },
+  {
+    operation: "GET /shopping/ticked",
+    call: () => ({ path: "/shopping/ticked" }),
   },
   {
     operation: "DELETE /shopping/lines",

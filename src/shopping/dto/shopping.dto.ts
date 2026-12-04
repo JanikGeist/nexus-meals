@@ -121,3 +121,12 @@ export class ShoppingListView {
 export class RemovedCount {
   removed!: number;
 }
+
+/** What `POST /shopping/remove-ticked` would remove: the approval page shows it. */
+export class TickedLinesView {
+  /** E.g. "3 ticked lines". */
+  title!: string;
+  /** The names of the ticked lines, shortened to fit one line. */
+  summary!: string;
+  count!: number;
+}

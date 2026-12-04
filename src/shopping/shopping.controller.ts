@@ -32,6 +32,7 @@ import {
   RemovedCount,
   ShoppingLineView,
   ShoppingListView,
+  TickedLinesView,
   UpdateLineDto,
 } from "./dto/shopping.dto";
 import {
@@ -65,6 +66,21 @@ export class ShoppingController {
   })
   get(@CurrentIdentity() identity: Identity) {
     return this.shopping.get(identity.userId);
+  }
+
+  @Get("ticked")
+  @ApiOperation({
+    summary:
+      "How many lines are ticked, with their names (what remove-ticked would remove)",
+  })
+  @ApiOkResponse({ type: TickedLinesView })
+  @McpTool({
+    name: "shopping_ticked",
+    description:
+      "The ticked lines of the user's shopping list: how many (count) and their names (summary). What meals_shopping_remove_ticked would remove; read-only.",
+  })
+  ticked(@CurrentIdentity() identity: Identity) {
+    return this.shopping.ticked(identity.userId);
   }
 
   @Get("plan-candidates")
@@ -142,6 +158,20 @@ export class ShoppingController {
     return this.shopping.addItem(identity.userId, dto);
   }
 
+  @Get(`lines/${ID}`)
+  @ApiOperation({ summary: "One line of the list" })
+  @ApiOkResponse({ type: ShoppingLineView })
+  @ApiNotFoundResponse()
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "shopping_line",
+    description:
+      "One line of the user's shopping list (id from meals_shopping_list): ingredient or text as name, amount (quantity) and unit code, ticked state and where it came from. What the approval page of meals_shopping_remove shows.",
+  })
+  getLine(@CurrentIdentity() identity: Identity, @UuidParam("id") id: string) {
+    return this.shopping.getLine(identity.userId, id);
+  }
+
   @Patch(`lines/${ID}`)
   @ApiOperation({ summary: "Tick or untick a line, or edit an own item" })
   @ApiOkResponse({ type: ShoppingLineView })
@@ -171,6 +201,23 @@ export class ShoppingController {
   @ApiOperation({ summary: "Remove a line" })
   @ApiNoContentResponse()
   @ApiNotFoundResponse()
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "shopping_remove",
+    description:
+      "Removes one line from the user's shopping list (id from meals_shopping_list), e.g. kitchen roll; the recipe or plan it came from stays. " +
+      "The user approves every removal on an approval page first, which shows the line; if the result says approval is needed, tell them and call this " +
+      "again with the same id once they approved. To remove everything ticked use meals_shopping_remove_ticked.",
+    scope: "meals:write",
+    sensitive: true,
+    preview: {
+      path: "/api/meals/shopping/lines/{id}",
+      title: "name",
+      details: ["quantity", "unit", "ticked"],
+    },
+    destructiveHint: true,
+    idempotentHint: true,
+  })
   deleteLine(
     @CurrentIdentity() identity: Identity,
     @UuidParam("id") id: string,
@@ -182,6 +229,27 @@ export class ShoppingController {
   @HttpCode(200)
   @ApiOperation({ summary: "Remove all ticked lines" })
   @ApiOkResponse({ type: RemovedCount })
+  @McpTool({
+    name: "shopping_remove_ticked",
+    description:
+      "Removes every ticked line from the user's shopping list (see meals_shopping_ticked for which); unticked lines stay. " +
+      "The user approves it on an approval page first, which names the ticked lines; if the result says approval is needed, tell them and call this " +
+      "again once they approved. Returns how many lines were removed.",
+    scope: "meals:write",
+    sensitive: true,
+    preview: {
+      path: "/api/meals/shopping/ticked",
+      title: "title",
+      details: ["summary"],
+      consequence: {
+        path: "/api/meals/shopping/ticked",
+        count: "count",
+        text: "{count} ticked lines are removed",
+      },
+    },
+    destructiveHint: true,
+    idempotentHint: true,
+  })
   removeTicked(@CurrentIdentity() identity: Identity) {
     return this.shopping.removeTicked(identity.userId);
   }
