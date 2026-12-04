@@ -99,4 +99,80 @@ describe("recipes and ingredient search (real MySQL)", () => {
     const names = (hits.body as { name: string }[]).map((h) => h.name);
     expect(names).toEqual(["Onion", "Spring onion", "Röstzwiebel"]);
   });
+
+  it("guards recipe edits with the version read, and any content change bumps it", async () => {
+    const created = await http()
+      .post("/recipes")
+      .set(it_.as(BOB))
+      .send({
+        title: "Versioned",
+        basePortions: 2,
+        kcalPerPortion: 400,
+        ingredients: [{ ingredientId: ingredients[0], amount: "1", unit: "G" }],
+        steps: ["one"],
+      })
+      .expect(201);
+    const id = created.body.id as string;
+    const v1 = created.body.updatedAt as string;
+
+    // Only the steps change: updatedAt still moves.
+    await new Promise((r) => setTimeout(r, 5));
+    const stepsOnly = await http()
+      .patch(`/recipes/${id}/content`)
+      .set(it_.as(BOB))
+      .send({ steps: ["one", "two"], ifUpdatedAt: v1 })
+      .expect(200);
+    const v2 = stepsOnly.body.updatedAt as string;
+    expect(new Date(v2).getTime()).toBeGreaterThan(new Date(v1).getTime());
+    expect(stepsOnly.body.steps).toEqual(["one", "two"]);
+    expect(stepsOnly.body.ingredients).toHaveLength(1);
+
+    // Only the lines change.
+    await new Promise((r) => setTimeout(r, 5));
+    const linesOnly = await http()
+      .patch(`/recipes/${id}/content`)
+      .set(it_.as(BOB))
+      .send({
+        ingredients: [{ ingredientId: ingredients[1], amount: "2", unit: "G" }],
+        ifUpdatedAt: v2,
+      })
+      .expect(200);
+    const v3 = linesOnly.body.updatedAt as string;
+    expect(new Date(v3).getTime()).toBeGreaterThan(new Date(v2).getTime());
+    expect(linesOnly.body.steps).toEqual(["one", "two"]);
+
+    // The stale version is refused on every route and nothing changes.
+    for (const [path, body] of [
+      ["", { title: "Stale" }],
+      ["/details", { title: "Stale" }],
+      ["/content", { steps: ["stale"] }],
+    ] as const) {
+      const res = await http()
+        .patch(`/recipes/${id}${path}`)
+        .set(it_.as(BOB))
+        .send({ ...body, ifUpdatedAt: v1 })
+        .expect(409);
+      expect(res.body).toMatchObject({
+        type: "https://nexusofconstructs.de/problems/recipe-changed",
+        updatedAt: v3,
+      });
+    }
+    const after = await http().get(`/recipes/${id}`).set(it_.as(BOB));
+    expect(after.body).toMatchObject({
+      title: "Versioned",
+      steps: ["one", "two"],
+      updatedAt: v3,
+    });
+
+    // Two writers with the same version: exactly one wins.
+    const race = await Promise.all(
+      ["A", "B"].map((t) =>
+        http()
+          .patch(`/recipes/${id}/details`)
+          .set(it_.as(BOB))
+          .send({ title: `Race ${t}`, ifUpdatedAt: v3 }),
+      ),
+    );
+    expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
 });

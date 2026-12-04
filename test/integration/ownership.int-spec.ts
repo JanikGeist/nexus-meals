@@ -98,6 +98,22 @@ const FOREIGN: Case[] = [
     status: 404,
   },
   {
+    operation: "PATCH /recipes/{id}/details",
+    call: (a) => ({
+      path: `/recipes/${a.recipe}/details`,
+      body: { title: "x" },
+    }),
+    status: 404,
+  },
+  {
+    operation: "PATCH /recipes/{id}/content",
+    call: (a) => ({
+      path: `/recipes/${a.recipe}/content`,
+      body: { steps: ["x"], ifUpdatedAt: new Date().toISOString() },
+    }),
+    status: 404,
+  },
+  {
     operation: "PUT /recipes/{id}",
     call: (a) => ({ path: `/recipes/${a.recipe}`, body: recipeBody("x") }),
     status: 404,

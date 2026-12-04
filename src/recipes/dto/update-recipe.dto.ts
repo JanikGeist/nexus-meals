@@ -1,4 +1,5 @@
-import { OmitType, PartialType } from "@nestjs/swagger";
+import { ApiPropertyOptional, OmitType, PartialType } from "@nestjs/swagger";
+import { IsDateString, IsOptional } from "class-validator";
 import { SaveRecipeDto } from "./save-recipe.dto";
 
 /**
@@ -9,4 +10,13 @@ import { SaveRecipeDto } from "./save-recipe.dto";
  */
 export class UpdateRecipeDto extends PartialType(
   OmitType(SaveRecipeDto, ["imageFileId"] as const),
-) {}
+) {
+  @ApiPropertyOptional({
+    format: "date-time",
+    description:
+      "The recipe's updatedAt as the caller last read it; the change is refused with 409 (recipe-changed) if the recipe changed since",
+  })
+  @IsOptional()
+  @IsDateString()
+  ifUpdatedAt?: string;
+}

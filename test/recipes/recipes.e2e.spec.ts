@@ -251,6 +251,110 @@ describe("Recipes HTTP (e2e)", () => {
     });
   });
 
+  describe("recipe version (ifUpdatedAt)", () => {
+    const UPDATED_AT = "2026-10-02T10:00:00.000Z";
+    const send = (path: string, body: unknown) =>
+      request(app.getHttpServer())
+        .patch(`/recipes/${RECIPE_ID}${path}`)
+        .set(IDENTITY)
+        .send(body as object);
+
+    beforeEach(() => {
+      prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
+      prisma.recipe.update.mockReset();
+      prisma.recipe.update.mockResolvedValue(recipeRow() as never);
+      prisma.recipe.updateMany.mockReset();
+      prisma.recipe.updateMany.mockResolvedValue({ count: 1 });
+      prisma.$transaction.mockImplementation(((fn: (tx: unknown) => unknown) =>
+        fn(prisma)) as never);
+    });
+
+    afterEach(() => {
+      prisma.$transaction.mockReset();
+    });
+
+    it.each([
+      ["PATCH /recipes/:id", "", { title: "New" }],
+      ["PATCH /recipes/:id/details", "/details", { title: "New" }],
+      ["PATCH /recipes/:id/content", "/content", { steps: ["Stir."] }],
+    ])("%s refuses a stale ifUpdatedAt with 409", async (_r, path, body) => {
+      prisma.recipe.updateMany.mockResolvedValue({ count: 0 });
+      const res = await send(path, {
+        ...body,
+        ifUpdatedAt: "2026-10-01T00:00:00.000Z",
+      }).expect(409);
+      expect(res.headers["content-type"]).toContain("application/problem+json");
+      expect(res.body).toMatchObject({
+        type: "https://nexusofconstructs.de/problems/recipe-changed",
+        title: "Recipe changed",
+        status: 409,
+        updatedAt: UPDATED_AT,
+      });
+      expect(prisma.recipe.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["PATCH /recipes/:id", "", { title: "New" }],
+      ["PATCH /recipes/:id/details", "/details", { title: "New" }],
+      ["PATCH /recipes/:id/content", "/content", { steps: ["Stir."] }],
+    ])("%s applies a matching ifUpdatedAt", async (_r, path, body) => {
+      await send(path, { ...body, ifUpdatedAt: UPDATED_AT }).expect(200);
+      expect(prisma.recipe.updateMany.mock.calls[0]![0].where).toMatchObject({
+        id: RECIPE_ID,
+        ownerUserId: OWNER,
+        updatedAt: new Date(UPDATED_AT),
+      });
+      expect(prisma.recipe.update).toHaveBeenCalledTimes(1);
+    });
+
+    it("PATCH /recipes/:id without ifUpdatedAt checks nothing", async () => {
+      await send("", { title: "New" }).expect(200);
+      expect(prisma.recipe.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("/content requires ifUpdatedAt", async () => {
+      await send("/content", { steps: ["Stir."] }).expect(400);
+      expect(prisma.recipe.update).not.toHaveBeenCalled();
+    });
+
+    it("/content rejects a body that changes nothing", async () => {
+      await send("/content", { ifUpdatedAt: UPDATED_AT }).expect(400);
+      expect(prisma.recipe.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["ingredients", { ingredients: [] }],
+      ["steps", { steps: ["x"] }],
+      ["descriptionMd", { descriptionMd: "x" }],
+      ["a cover image", { imageFileId: ONION }],
+    ])("/details rejects %s", async (_label, body) => {
+      await send("/details", { title: "New", ...body }).expect(400);
+      expect(prisma.recipe.update).not.toHaveBeenCalled();
+    });
+
+    it("/content replaces description, lines and steps", async () => {
+      await send("/content", {
+        descriptionMd: "New *text*",
+        ingredients: [{ ingredientId: ONION, amount: "1", unit: "KG" }],
+        steps: ["Stir."],
+        ifUpdatedAt: UPDATED_AT,
+      }).expect(200);
+      const data = prisma.recipe.update.mock.calls[0]![0].data;
+      expect(data).toMatchObject({ descriptionMd: "New *text*" });
+      expect(data.lines).toBeDefined();
+      expect(data.steps).toBeDefined();
+      expect(data).not.toHaveProperty("title");
+    });
+
+    it("/content is a 404 for a recipe the caller doesn't own", async () => {
+      prisma.recipe.findFirst.mockResolvedValue(null);
+      await send("/content", {
+        steps: ["x"],
+        ifUpdatedAt: UPDATED_AT,
+      }).expect(404);
+    });
+  });
+
   it("deletes with 204", async () => {
     prisma.recipe.findFirst.mockResolvedValue(recipeRow() as never);
     await request(app.getHttpServer())

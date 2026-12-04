@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `PATCH /recipes/{id}/details` (the AI connector's `recipe_update`, scalar fields only) and `PATCH /recipes/{id}/content` (the new `recipe_replace_content` tool: description, ingredients and steps, needs the user's approval and the `updatedAt` the caller read)
+- Optional `ifUpdatedAt` on `PATCH /recipes/{id}`: a recipe changed since answers 409 (`recipe-changed`, with the current `updatedAt`) instead of being overwritten
+
+### Changed
+
+- The AI connector's recipe edit is split: `recipe_update` changes the title, portions, kcal and time only, and replacing a recipe's description, ingredients or steps is the approval-gated `recipe_replace_content`
+
 ## [1.8.0] - 2026-12-04
 
 ### Changed
