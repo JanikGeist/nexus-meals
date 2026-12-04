@@ -7,24 +7,45 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  IntersectionType,
+} from "@nestjs/swagger";
+import { WeekQueryDto } from "./week-selector.dto";
 import { MAX_SLOTS } from "../../settings/dto/save-slot.dto";
 
 export class SuggestionsQueryDto {
-  /** 1 = Monday … 7 = Sunday. */
+  @ApiProperty({
+    type: "integer",
+    minimum: 1,
+    maximum: 7,
+    description: "The day to fill: 1 = Monday … 7 = Sunday.",
+  })
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(7)
   day!: number;
 
-  /** 0-based index of the meal in the week (its own meals once edited, else the templates). */
+  @ApiProperty({
+    type: "integer",
+    minimum: 0,
+    maximum: MAX_SLOTS - 1,
+    description:
+      "Which meal to fill, as its 0-based place in the week's meals list from meals_week (0 = the first meal, e.g. breakfast).",
+  })
   @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(MAX_SLOTS - 1)
   slotPosition!: number;
 
-  /** Only recipes whose title contains this. */
+  @ApiPropertyOptional({
+    type: String,
+    maxLength: 200,
+    description: "Only recipes whose title contains this text.",
+  })
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>
     typeof value === "string" ? value.trim() : value,
@@ -33,6 +54,12 @@ export class SuggestionsQueryDto {
   @MaxLength(200)
   q?: string;
 }
+
+/** The AI-only form of the suggestions: the week by `date` or `isoYear` + `isoWeek`, plus the web route's query. */
+export class WeekSuggestionsQueryDto extends IntersectionType(
+  WeekQueryDto,
+  SuggestionsQueryDto,
+) {}
 
 // Response shapes, for the OpenAPI document.
 

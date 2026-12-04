@@ -58,14 +58,21 @@ describe("MCP tools", () => {
         ),
     );
     expect(tools.sort()).toEqual([
+      "DELETE /plan/days/{date}/entries plan_clear",
+      "DELETE /plan/entries/{id} plan_remove",
       "DELETE /recipes/{id} recipe_delete",
       "GET /ingredients ingredients",
+      "GET /plan/days/{date} plan_day",
+      "GET /plan/entries/{id} plan_entry",
       "GET /plan/week week",
+      "GET /plan/week/suggestions plan_suggestions",
       "GET /recipes recipes",
       "GET /recipes/{id} recipe",
       "GET /recipes/{id}/plan-usage recipe_plan_usage",
       "GET /shopping shopping_list",
+      "GET /shopping/plan-candidates shopping_plan_candidates",
       "GET /units units",
+      "PATCH /plan/entries/{id} plan_update",
       "PATCH /recipes/{id}/content recipe_replace_content",
       "PATCH /recipes/{id}/details recipe_update",
       "PATCH /shopping/lines/{id} shopping_update",
@@ -73,6 +80,7 @@ describe("MCP tools", () => {
       "POST /plan/entries plan_add",
       "POST /plan/week/open plan_open_week",
       "POST /recipes/text-only recipe_create",
+      "POST /shopping/add-from-plan shopping_add_from_plan",
       "POST /shopping/items shopping_add",
     ]);
   });
@@ -91,6 +99,36 @@ describe("MCP tools", () => {
         },
       },
     });
+  });
+
+  it("asks the user before a plan entry is removed or a day is cleared, showing the real entries", () => {
+    expect(extension("/plan/entries/{id}", "delete")).toMatchObject({
+      sensitive: true,
+      destructiveHint: true,
+      preview: {
+        path: "/api/meals/plan/entries/{id}",
+        title: "title",
+        details: ["weekday", "date", "slotName", "portions", "kcal"],
+      },
+    });
+    expect(extension("/plan/days/{date}/entries", "delete")).toMatchObject({
+      sensitive: true,
+      destructiveHint: true,
+      preview: {
+        path: "/api/meals/plan/days/{date}",
+        title: "title",
+        details: ["summary", "kcal"],
+        consequence: {
+          path: "/api/meals/plan/days/{date}",
+          count: "entryCount",
+        },
+      },
+    });
+    // Moving or changing an entry is undone by moving it back: no approval.
+    expect(extension("/plan/entries/{id}", "patch")).not.toHaveProperty(
+      "sensitive",
+      true,
+    );
   });
 
   it("asks the user before a recipe's content is replaced", () => {
@@ -121,6 +159,10 @@ describe("MCP tools", () => {
       ["/recipes/{id}/content", "patch"],
       ["/ingredients", "post"],
       ["/recipes/{id}", "delete"],
+      ["/plan/entries/{id}", "patch"],
+      ["/plan/entries/{id}", "delete"],
+      ["/plan/days/{date}/entries", "delete"],
+      ["/shopping/add-from-plan", "post"],
     ] as const) {
       expect(extension(path, method)?.scope).toBe("meals:write");
     }
@@ -149,6 +191,17 @@ describe("MCP tools", () => {
     expect(extension("/ingredients/{id}", "patch")).toBeUndefined();
     expect(extension("/ingredients/{id}", "delete")).toBeUndefined();
     expect(extension("/shopping/lines/{id}", "delete")).toBeUndefined();
+    // The web's week-path routes are not tools (the AI-only date routes are).
+    expect(
+      extension("/plan/weeks/{isoYear}/{isoWeek}/entries", "delete"),
+    ).toBeUndefined();
+    expect(
+      extension("/plan/weeks/{isoYear}/{isoWeek}/suggestions", "get"),
+    ).toBeUndefined();
+    expect(extension("/plan/week-slots/{id}", "patch")).toBeUndefined();
+    expect(
+      extension("/plan/weeks/{isoYear}/{isoWeek}/slots", "post"),
+    ).toBeUndefined();
     expect(extension("/shopping/lines", "delete")).toBeUndefined();
     const adminOrSettings = Object.keys(document.paths).filter(
       (p) => p.startsWith("/admin") || p.startsWith("/settings"),
@@ -192,6 +245,83 @@ describe("MCP tools", () => {
       expect(tool.description).toContain("isoYear");
       expect(tool.description).toContain("never both");
     }
+  });
+
+  it("explains the new plan tools: what fits, the week either/or, adding twice", () => {
+    const by = (name: string) =>
+      descriptions().find((t) => t.name === name)!.description;
+    for (const name of ["plan_suggestions", "shopping_plan_candidates"]) {
+      expect(by(name)).toContain("nexus_whoami");
+      expect(by(name)).toContain("never both");
+    }
+    expect(by("plan_suggestions")).toContain("slotPosition");
+    expect(by("plan_suggestions")).toContain("targetKcal");
+    expect(by("shopping_add_from_plan")).toContain("meals_shopping_list");
+    expect(by("shopping_add_from_plan")).toContain("twice");
+    expect(by("plan_clear")).toContain("meals_plan_day");
+    expect(by("plan_remove")).toContain("approval");
+  });
+
+  it("types the inputs of the new plan tools for the tool schema", () => {
+    const schemas = (
+      document as unknown as {
+        components: {
+          schemas: Record<
+            string,
+            { properties?: Record<string, Record<string, unknown>> }
+          >;
+        };
+      }
+    ).components.schemas;
+    const update = schemas["UpdateEntryDto"]!.properties!;
+    expect(update["portions"]).toMatchObject({
+      type: "integer",
+      minimum: 1,
+      maximum: 20,
+    });
+    expect(update["day"]).toMatchObject({
+      type: "integer",
+      minimum: 1,
+      maximum: 7,
+    });
+    expect(update["weekSlotId"]).toMatchObject({ format: "uuid" });
+    for (const field of Object.values(update)) {
+      expect(field["description"]).toEqual(expect.any(String));
+    }
+    const operation = (path: string) =>
+      (
+        document.paths[path] as unknown as Record<
+          string,
+          { parameters?: Array<{ name: string; schema?: object }> }
+        >
+      )["get"]!;
+    const query = Object.fromEntries(
+      (operation("/plan/week/suggestions").parameters ?? []).map((p) => [
+        p.name,
+        p.schema,
+      ]),
+    );
+    expect(query["day"]).toMatchObject({ type: "integer", minimum: 1 });
+    expect(query["slotPosition"]).toMatchObject({
+      type: "integer",
+      minimum: 0,
+      maximum: 7,
+    });
+    expect(query["date"]).toMatchObject({ type: "string", format: "date" });
+    expect(query["isoWeek"]).toMatchObject({ type: "integer", maximum: 53 });
+    const candidates = Object.fromEntries(
+      (operation("/shopping/plan-candidates").parameters ?? []).map((p) => [
+        p.name,
+        p.schema,
+      ]),
+    );
+    expect(candidates["days"]).toMatchObject({ type: "string" });
+    expect(candidates["date"]).toMatchObject({ format: "date" });
+    const add = schemas["AddFromPlanDto"]!.properties!;
+    expect(add["entryIds"]).toMatchObject({ type: "array", maxItems: 200 });
+    expect(schemas["RecipePortionsDto"]!.properties!["recipeId"]).toMatchObject(
+      { format: "uuid" },
+    );
   });
 
   it("types the week selector for the tool schema: a date, and integers within the supported weeks", () => {

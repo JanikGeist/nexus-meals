@@ -25,6 +25,32 @@ export class PlanEntryView {
   kcal!: number;
 }
 
+/** One entry as the approval page and the AI's `plan_entry` read it. */
+export class PlanEntryDetailView extends PlanEntryView {
+  /** The meal (slot) the entry is planned into, e.g. "Lunch". */
+  slotName!: string;
+  /** The calendar day, "YYYY-MM-DD". */
+  date!: string;
+  /** English weekday name of the day, e.g. "Friday". */
+  weekday!: string;
+}
+
+/** What is planned on one calendar day; the approval page of clearing it reads this. */
+export class DayView {
+  /** "YYYY-MM-DD". */
+  date!: string;
+  weekday!: string;
+  /** e.g. "Friday 2026-12-04". */
+  title!: string;
+  entryCount!: number;
+  /** kcal of everything planned that day. */
+  kcal!: number;
+  /** The entries in meal order, e.g. "Lunch: Pizza x2 (900 kcal); Snack: Apple (80 kcal)"; "Nothing planned" when empty. */
+  summary!: string;
+  /** In meal order (meal position, then position in the meal). */
+  entries!: PlanEntryDetailView[];
+}
+
 export class BudgetCell {
   kcal!: number;
   target!: number;

@@ -5,6 +5,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Param,
   Patch,
   Post,
   Put,
@@ -40,13 +41,19 @@ import {
 } from "./dto/plan.dto";
 import {
   ClearResult,
+  DayView,
+  PlanEntryDetailView,
   PlanEntryView,
   WeekSlotView,
   WeekView,
 } from "./dto/week-response.dto";
 import { WeekBodyDto, WeekQueryDto } from "./dto/week-selector.dto";
 import { resolveWeek } from "./week-selector";
-import { SuggestionList, SuggestionsQueryDto } from "./dto/suggestions.dto";
+import {
+  SuggestionList,
+  SuggestionsQueryDto,
+  WeekSuggestionsQueryDto,
+} from "./dto/suggestions.dto";
 import { EntriesService } from "./entries.service";
 import { SuggestionsService } from "./suggestions.service";
 import { WeeksService } from "./weeks.service";
@@ -68,6 +75,18 @@ const WeekParams = () =>
       schema: { type: "string", pattern: "^\\d{1,2}$" },
     }),
   );
+
+/** The calendar-day path parameter of the AI-only day routes. */
+const DateParam = () =>
+  ApiParam({
+    name: "date",
+    schema: {
+      type: "string",
+      format: "date",
+      description:
+        "A calendar day as YYYY-MM-DD (Europe/Berlin), e.g. today's date from nexus_whoami.",
+    },
+  });
 
 @ApiTags("plan")
 @Controller("plan")
@@ -130,6 +149,35 @@ export class PlanController {
     return this.weeks.materialize(identity.userId, isoYear, isoWeek);
   }
 
+  @Get("week/suggestions")
+  @ApiOperation({
+    summary:
+      "Recipes that fit what a meal on a day can still take; a week picked by date or isoYear + isoWeek, the AI connector's `plan_suggestions`",
+  })
+  @ApiOkResponse({ type: SuggestionList })
+  @ApiBadRequestResponse({
+    description:
+      "Both or neither of date and isoYear + isoWeek, bad day, or no meal at that position",
+  })
+  @McpTool({
+    name: "plan_suggestions",
+    description:
+      "Recipes of the user ranked by how well 1-3 whole portions fit one meal of one day. Pass the week as date (any day inside it as YYYY-MM-DD, e.g. today's date from nexus_whoami) " +
+      "or isoYear and isoWeek, never both; day (1 = Monday … 7 = Sunday); slotPosition = the meal's 0-based place in the meals list of meals_week (0 = the first meal). " +
+      "targetKcal is what that meal can take: the kcal budget left on that day (the day's meal targets minus what is already planned that day), " +
+      'minus the targets of the day\'s other still-empty meals; this is the answer to "what fits my remaining kcal". ' +
+      "Each suggestion has recipeId, portions, kcal, deviation from the target and inBand (within 90-110% of it; those rank first), and plannedThisWeek, " +
+      "how often the recipe is already planned that week. q narrows to recipes whose title contains it. At most 10 suggestions; " +
+      "plan one with meals_plan_add (the week must be opened with meals_plan_open_week).",
+  })
+  suggestWeek(
+    @CurrentIdentity() identity: Identity,
+    @Query() query: WeekSuggestionsQueryDto,
+  ) {
+    const { isoYear, isoWeek } = resolveWeek(query);
+    return this.suggestions.suggest(identity.userId, isoYear, isoWeek, query);
+  }
+
   @Get(WEEK)
   @ApiOperation({
     summary:
@@ -179,6 +227,57 @@ export class PlanController {
     @Query() query: SuggestionsQueryDto,
   ) {
     return this.suggestions.suggest(identity.userId, isoYear, isoWeek, query);
+  }
+
+  @Get("days/:date")
+  @ApiOperation({
+    summary:
+      "What is planned on one calendar day; the AI connector's `plan_day`, read by the approval page of clearing it",
+  })
+  @ApiOkResponse({ type: DayView })
+  @ApiBadRequestResponse({ description: "Not a real day" })
+  @DateParam()
+  @McpTool({
+    name: "plan_day",
+    description:
+      "What is planned on one calendar day (date as YYYY-MM-DD, e.g. from nexus_whoami): its entries with ids, meal name, recipe or one-off name, portions and kcal, " +
+      "the total kcal and a one-line summary. Use it to find the entry to change with meals_plan_update or meals_plan_remove, or to see what meals_plan_clear would remove.",
+  })
+  day(@CurrentIdentity() identity: Identity, @Param("date") date: string) {
+    return this.weeks.day(identity.userId, date);
+  }
+
+  @Delete("days/:date/entries")
+  @ApiOperation({
+    summary:
+      "Clear one calendar day (its meals stay); the AI connector's `plan_clear`",
+  })
+  @ApiOkResponse({ type: ClearResult })
+  @ApiBadRequestResponse({ description: "Not a real day" })
+  @DateParam()
+  @McpTool({
+    name: "plan_clear",
+    description:
+      'Removes everything planned on one calendar day (date as YYYY-MM-DD, e.g. "clear Sunday" = that Sunday\'s date; see meals_plan_day for what is planned). The meals themselves stay, ' +
+      "and recipes are not deleted. The user approves every clearing on an approval page first, which lists what is planned that day; " +
+      "if the result says approval is needed, tell them and call this again with the same date once they approved. Returns how many entries were removed.",
+    scope: "meals:write",
+    sensitive: true,
+    preview: {
+      path: "/api/meals/plan/days/{date}",
+      title: "title",
+      details: ["summary", "kcal"],
+      consequence: {
+        path: "/api/meals/plan/days/{date}",
+        count: "entryCount",
+        text: "{count} planned entries are removed",
+      },
+    },
+    destructiveHint: true,
+    idempotentHint: true,
+  })
+  clearDay(@CurrentIdentity() identity: Identity, @Param("date") date: string) {
+    return this.weeks.clearDay(identity.userId, date);
   }
 
   @Post(`${WEEK}/slots`)
@@ -275,10 +374,39 @@ export class PlanController {
     return this.entries.create(identity.userId, dto);
   }
 
+  @Get("entries/:id")
+  @ApiOperation({
+    summary:
+      "One entry with its meal and day; the AI connector's `plan_entry`, read by the approval page of removing it",
+  })
+  @ApiOkResponse({ type: PlanEntryDetailView })
+  @ApiNotFoundResponse()
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "plan_entry",
+    description:
+      "One planned entry (id from meals_week or meals_plan_day): recipe or one-off name, day and date, meal name, portions and kcal.",
+  })
+  getEntry(@CurrentIdentity() identity: Identity, @UuidParam("id") id: string) {
+    return this.entries.get(identity.userId, id);
+  }
+
   @Patch(`entries/:id`)
   @ApiOperation({ summary: "Change portions / name / kcal, or move an entry" })
   @ApiOkResponse({ type: PlanEntryView })
   @ApiNotFoundResponse()
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "plan_update",
+    description:
+      "Changes or moves one planned entry (id from meals_week or meals_plan_day); only the fields you send change. " +
+      "Move it with day (1 = Monday … 7 = Sunday, within the same week) and/or weekSlotId (another meal's slot id from meals_week); " +
+      "change portions (whole number) of a recipe entry, or oneOffName and oneOffKcal of a one-off. " +
+      "A move to another week is not possible: remove the entry and add it there with meals_plan_add. Returns the entry.",
+    scope: "meals:write",
+    destructiveHint: true,
+    idempotentHint: true,
+  })
   updateEntry(
     @CurrentIdentity() identity: Identity,
     @UuidParam("id") id: string,
@@ -292,6 +420,23 @@ export class PlanController {
   @ApiOperation({ summary: "Remove an entry" })
   @ApiNoContentResponse()
   @ApiNotFoundResponse()
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "plan_remove",
+    description:
+      "Removes one planned entry from the meal plan (id from meals_week or meals_plan_day); the recipe itself stays. " +
+      "The user approves every removal on an approval page first; if the result says approval is needed, tell them and call this " +
+      "again with the same id once they approved. To remove everything of a day use meals_plan_clear.",
+    scope: "meals:write",
+    sensitive: true,
+    preview: {
+      path: "/api/meals/plan/entries/{id}",
+      title: "title",
+      details: ["weekday", "date", "slotName", "portions", "kcal"],
+    },
+    destructiveHint: true,
+    idempotentHint: true,
+  })
   deleteEntry(
     @CurrentIdentity() identity: Identity,
     @UuidParam("id") id: string,

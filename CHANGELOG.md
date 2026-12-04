@@ -14,8 +14,12 @@ All notable changes to this project are documented here. The format is based on
 - `POST /recipes/text-only`: a recipe without a cover image (`imageFileId` is not accepted). The AI connector's `recipe_create` uses it
 - Optional `ifUpdatedAt` on `PATCH /recipes/{id}`: a recipe changed since answers 409 (`recipe-changed`, with the current `updatedAt`) instead of being overwritten
 
+- The AI connector can edit the meal plan: `plan_update` (`PATCH /plan/entries/{id}`: move an entry to another day or meal, change portions), `plan_remove` (`DELETE /plan/entries/{id}`) and `plan_clear` (`DELETE /plan/days/{date}/entries`, one calendar day), both of which need the user's approval, `plan_entry` and `plan_day` (`GET /plan/entries/{id}`, `GET /plan/days/{date}`: what the approval pages show), `plan_suggestions` (`GET /plan/week/suggestions`: recipes that fit a meal's remaining kcal, the week picked by `date` or `isoYear` + `isoWeek`), and `shopping_plan_candidates` / `shopping_add_from_plan` to put planned days on the shopping list
+- `GET /shopping/plan-candidates` also takes `date` (any day in the week) instead of `isoYear` + `isoWeek`
+
 ### Changed
 
+- `PATCH /plan/entries/{id}` answers 400 for a field sent as `null` (it used to ignore it); the web app's routes are otherwise unchanged
 - The AI connector's tool descriptions name other tools as `meals_*`, `todos_*` and `nexus_*` (no dots), explain the either/or of the week and plan tools, and say exactly how shopping items merge and which lines can change their amount; id fields are marked `format: uuid` in the OpenAPI document
 - `POST /recipes`, `GET`/`PUT /plan/weeks/{isoYear}/{isoWeek}` are no longer AI tools (the new AI-only routes replace them); the web app's routes are unchanged
 - The approval page for deleting a recipe also shows its time

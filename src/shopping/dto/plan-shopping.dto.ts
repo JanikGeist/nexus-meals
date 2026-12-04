@@ -10,19 +10,24 @@ import {
   Min,
   ValidateNested,
 } from "class-validator";
+import { ApiProperty } from "@nestjs/swagger";
+import { WeekQueryDto } from "../../plan/dto/week-selector.dto";
 
 export const MAX_SHOPPING_PORTIONS = 100;
 
-export class PlanCandidatesQueryDto {
-  @Type(() => Number)
-  @IsInt()
-  isoYear!: number;
-
-  @Type(() => Number)
-  @IsInt()
-  isoWeek!: number;
-
-  /** Comma-separated days, 1 = Monday … 7 = Sunday, e.g. "1,2,3". */
+/**
+ * Query of GET /shopping/plan-candidates: the week by `isoYear` + `isoWeek` (as
+ * the web app sends it) or by any `date` inside it (what the AI connector
+ * sends; resolveWeek rejects both or neither), and the chosen days.
+ */
+export class PlanCandidatesQueryDto extends WeekQueryDto {
+  @ApiProperty({
+    type: String,
+    pattern: "^[1-7](,[1-7]){0,6}$",
+    example: "1,2,3",
+    description:
+      'The days to shop for, comma-separated, each 1 = Monday … 7 = Sunday and no day twice, e.g. "1,2,3" or "5" (a whole week is "1,2,3,4,5,6,7").',
+  })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === "string"
       ? value.split(",").map((d) => Number(d.trim()))
@@ -38,11 +43,28 @@ export class PlanCandidatesQueryDto {
   days!: number[];
 }
 
+/** What the service needs once the week is resolved. */
+export interface PlanCandidatesQuery {
+  isoYear: number;
+  isoWeek: number;
+  days: number[];
+}
+
 export class RecipePortionsDto {
+  @ApiProperty({
+    format: "uuid",
+    description: "A recipe id from the candidates.",
+  })
   @IsUUID()
   recipeId!: string;
 
-  /** Portions to buy for; 0 adds nothing. */
+  @ApiProperty({
+    type: "integer",
+    minimum: 0,
+    maximum: MAX_SHOPPING_PORTIONS,
+    description:
+      "Portions to buy for (the recipe's ingredients are scaled from its base portions); 0 adds nothing.",
+  })
   @IsInt()
   @Min(0)
   @Max(MAX_SHOPPING_PORTIONS)
@@ -51,7 +73,13 @@ export class RecipePortionsDto {
 
 /** Body of POST /shopping/add-from-plan. */
 export class AddFromPlanDto {
-  /** Recipe and one-off entries to add; every recipe among them needs portions. */
+  @ApiProperty({
+    type: [String],
+    format: "uuid",
+    maxItems: 200,
+    description:
+      "Entry ids (the entryIds of meals_shopping_plan_candidates) to add: recipe entries and one-off entries; every recipe among them needs an item in portions.",
+  })
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(200)
@@ -59,6 +87,12 @@ export class AddFromPlanDto {
   @IsUUID("all", { each: true })
   entryIds!: string[];
 
+  @ApiProperty({
+    type: [RecipePortionsDto],
+    maxItems: 200,
+    description:
+      "The portions to buy for per recipe (from plannedPortions of meals_shopping_plan_candidates, or what the user asks); one item per recipe among the entries.",
+  })
   @IsArray()
   @ArrayMaxSize(200)
   @ValidateNested({ each: true })

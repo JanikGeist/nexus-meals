@@ -49,6 +49,39 @@ export function toEntryView(row: EntryRow): PlanEntryView {
   };
 }
 
+const WEEKDAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+
+/** 1 = Monday … 7 = Sunday as an English name. */
+export function weekdayName(day: number): string {
+  return WEEKDAYS[day - 1] ?? "";
+}
+
+/** "Lunch: Pizza x2 (900 kcal); Snack: Apple (80 kcal)", entries already in meal order. */
+export function summarizeEntries(
+  entries: Array<{
+    slotName: string;
+    title: string;
+    portions: number | null;
+    kcal: number;
+  }>,
+): string {
+  if (entries.length === 0) return "Nothing planned";
+  return entries
+    .map(
+      (e) =>
+        `${e.slotName}: ${e.title}${e.portions && e.portions > 1 ? ` x${e.portions}` : ""} (${e.kcal} kcal)`,
+    )
+    .join("; ");
+}
+
 /** Totals per slot and day, per day, and for the week, with budget statuses. */
 export function weekTotals(
   slots: WeekSlotView[],
