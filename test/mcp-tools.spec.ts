@@ -477,6 +477,24 @@ describe("MCP tools", () => {
     expect(missing).toEqual([]);
   });
 
+  it("declares the removed count as an integer on the AI route that removes ticked lines", () => {
+    const op = document.paths["/shopping/ticked/remove"]?.post as unknown as {
+      responses: Record<
+        string,
+        { content: Record<string, { schema: { $ref: string } }> }
+      >;
+    };
+    const ref = op.responses["200"]!.content["application/json"]!.schema.$ref;
+    const schemas = (
+      document as unknown as {
+        components: { schemas: Record<string, { properties?: object }> };
+      }
+    ).components.schemas;
+    expect(
+      schemas[ref.replace("#/components/schemas/", "")]?.properties,
+    ).toEqual({ removed: expect.objectContaining({ type: "integer" }) });
+  });
+
   it("passes the nexus-authz MCP checks", () => {
     expect(checkMcpToolsInDocument(document)).toEqual([]);
     expect(
