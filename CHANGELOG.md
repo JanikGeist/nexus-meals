@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-04
+
 ### Added
 
 - The OpenAPI document describes the response of every AI connector tool route (fields, nullability, enums), so the connector can publish each tool's result schema; the Jest specs now run the Swagger plugin as `nest build` does. Responses are unchanged
@@ -134,7 +136,8 @@ All notable changes to this project are documented here. The format is based on
 - Recipe cover image
 - Description excerpt on recipe list items
 
-[Unreleased]: https://github.com/JanikGeist/nexus-meals/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-meals/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/JanikGeist/nexus-meals/compare/v1.6.0...v1.6.1
