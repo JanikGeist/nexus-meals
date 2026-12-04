@@ -66,7 +66,8 @@ describe("MCP tools", () => {
       "GET /recipes/{id}/plan-usage recipe_plan_usage",
       "GET /shopping shopping_list",
       "GET /units units",
-      "PATCH /recipes/{id} recipe_update",
+      "PATCH /recipes/{id}/content recipe_replace_content",
+      "PATCH /recipes/{id}/details recipe_update",
       "PATCH /shopping/lines/{id} shopping_update",
       "POST /ingredients ingredient_create",
       "POST /plan/entries plan_add",
@@ -91,6 +92,23 @@ describe("MCP tools", () => {
     });
   });
 
+  it("asks the user before a recipe's content is replaced", () => {
+    expect(extension("/recipes/{id}/content", "patch")).toMatchObject({
+      sensitive: true,
+      destructiveHint: true,
+      idempotentHint: true,
+      preview: {
+        path: "/api/meals/recipes/{id}",
+        title: "title",
+        details: ["kcalPerPortion", "basePortions"],
+      },
+    });
+    expect(extension("/recipes/{id}/details", "patch")).not.toHaveProperty(
+      "sensitive",
+      true,
+    );
+  });
+
   it("puts every write tool behind meals:write", () => {
     for (const [path, method] of [
       ["/shopping/items", "post"],
@@ -98,7 +116,8 @@ describe("MCP tools", () => {
       ["/plan/entries", "post"],
       ["/plan/weeks/{isoYear}/{isoWeek}", "put"],
       ["/recipes", "post"],
-      ["/recipes/{id}", "patch"],
+      ["/recipes/{id}/details", "patch"],
+      ["/recipes/{id}/content", "patch"],
       ["/ingredients", "post"],
       ["/recipes/{id}", "delete"],
     ] as const) {
@@ -108,7 +127,7 @@ describe("MCP tools", () => {
       destructiveHint: true,
       idempotentHint: true,
     });
-    expect(extension("/recipes/{id}", "patch")).toMatchObject({
+    expect(extension("/recipes/{id}/details", "patch")).toMatchObject({
       destructiveHint: true,
       idempotentHint: true,
     });
@@ -121,6 +140,7 @@ describe("MCP tools", () => {
   // Recipe delete is a tool only as a sensitive one (approval first, TKT-83).
   it("never exposes the full replace, duplicate, ingredient edits or admin routes", () => {
     expect(extension("/recipes/{id}", "put")).toBeUndefined();
+    expect(extension("/recipes/{id}", "patch")).toBeUndefined();
     expect(extension("/recipes/{id}/duplicate", "post")).toBeUndefined();
     expect(extension("/ingredients/{id}", "patch")).toBeUndefined();
     expect(extension("/ingredients/{id}", "delete")).toBeUndefined();

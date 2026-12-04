@@ -15,6 +15,7 @@ import { UuidParam } from "@janikgeist/nexus-http";
 import type { Response } from "express";
 import {
   ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiParam,
   ApiCreatedResponse,
   ApiNoContentResponse,
@@ -34,6 +35,8 @@ import { ImageQueryDto } from "./dto/image-query.dto";
 import { QueryRecipesDto } from "./dto/query-recipes.dto";
 import { RecipePage, RecipeView } from "./dto/recipe-response.dto";
 import { SaveRecipeDto } from "./dto/save-recipe.dto";
+import { ReplaceRecipeContentDto } from "./dto/replace-recipe-content.dto";
+import { UpdateRecipeDetailsDto } from "./dto/update-recipe-details.dto";
 import { UpdateRecipeDto } from "./dto/update-recipe.dto";
 import { RecipesService } from "./recipes.service";
 
@@ -157,23 +160,93 @@ export class RecipesController {
       "Invalid body, a required field set to null, or an ingredient the caller can't use",
   })
   @ApiNotFoundResponse()
-  @ApiParam({ name: "id", format: "uuid" })
-  @McpTool({
-    name: "recipe_update",
+  @ApiConflictResponse({
     description:
-      "Changes one of the user's recipes (id from meals.recipes); only the fields passed change and the cover image always stays. " +
-      "ingredients and steps replace the whole list when passed, so read the recipe with meals.recipe first and send the complete new list " +
-      "(e.g. all lines plus the added one). Ask the user before changing kcalPerPortion; never estimate it.",
-    scope: "meals:write",
-    destructiveHint: true,
-    idempotentHint: true,
+      "ifUpdatedAt is given and the recipe changed since (problem type recipe-changed)",
   })
+  @ApiParam({ name: "id", format: "uuid" })
   update(
     @CurrentIdentity() identity: Identity,
     @UuidParam("id") id: string,
     @Body() dto: UpdateRecipeDto,
   ) {
     return this.recipes.update(identity.userId, id, dto);
+  }
+
+  @Patch(`${ID}/details`)
+  @ApiOperation({
+    summary:
+      "Change the scalar fields of a recipe (title, portions, kcal, time); never its content",
+  })
+  @ApiOkResponse({ type: RecipeView })
+  @ApiBadRequestResponse({
+    description: "Invalid body, or a required field set to null",
+  })
+  @ApiNotFoundResponse()
+  @ApiConflictResponse({
+    description:
+      "ifUpdatedAt is given and the recipe changed since (problem type recipe-changed)",
+  })
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "recipe_update",
+    description:
+      "Changes the title, basePortions, kcalPerPortion or timeMinutes of one of the user's recipes (id from meals.recipes); only the fields passed change. " +
+      "It never touches the description, ingredients, steps or the cover image: use meals.recipe_replace_content for those. " +
+      "Pass ifUpdatedAt = the updatedAt from meals.recipe if you have read the recipe, so a parallel edit isn't overwritten. " +
+      "Ask the user before changing kcalPerPortion; never estimate it.",
+    scope: "meals:write",
+    destructiveHint: true,
+    idempotentHint: true,
+  })
+  updateDetails(
+    @CurrentIdentity() identity: Identity,
+    @UuidParam("id") id: string,
+    @Body() dto: UpdateRecipeDetailsDto,
+  ) {
+    return this.recipes.update(identity.userId, id, dto);
+  }
+
+  @Patch(`${ID}/content`)
+  @ApiOperation({
+    summary:
+      "Replace a recipe's description, ingredients and/or steps (each field sent replaces the stored one); needs the version the caller read",
+  })
+  @ApiOkResponse({ type: RecipeView })
+  @ApiBadRequestResponse({
+    description:
+      "Invalid body, nothing to change, or an ingredient the caller can't use",
+  })
+  @ApiNotFoundResponse()
+  @ApiConflictResponse({
+    description:
+      "The recipe changed since ifUpdatedAt (problem type recipe-changed)",
+  })
+  @ApiParam({ name: "id", format: "uuid" })
+  @McpTool({
+    name: "recipe_replace_content",
+    description:
+      "Replaces the description (Markdown), the ingredient lines and/or the steps of one of the user's recipes (id from meals.recipes). " +
+      "Every field passed replaces the whole stored one, so send the complete new list (read it with meals.recipe first); fields left out stay. " +
+      "Pass ifUpdatedAt = the updatedAt from meals.recipe; if the recipe changed since, the call is refused: read it again and redo the change. " +
+      "The user approves every content change on an approval page first; if the result says approval is needed, tell them and call this " +
+      "again with the same arguments once they approved.",
+    scope: "meals:write",
+    sensitive: true,
+    preview: {
+      path: "/api/meals/recipes/{id}",
+      title: "title",
+      details: ["kcalPerPortion", "basePortions"],
+    },
+    destructiveHint: true,
+    idempotentHint: true,
+  })
+  replaceContent(
+    @CurrentIdentity() identity: Identity,
+    @UuidParam("id") id: string,
+    @Body() dto: ReplaceRecipeContentDto,
+  ) {
+    return this.recipes.replaceContent(identity.userId, id, dto);
   }
 
   @Delete(ID)

@@ -5,6 +5,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
+import { ProblemException, problemType } from "@janikgeist/nexus-http";
 import { formatAmount, parseAmount } from "../common/amount";
 import { excerpt } from "../common/excerpt";
 import { escapeLike } from "../common/like";
@@ -26,6 +27,7 @@ import type {
   RecipeView,
 } from "./dto/recipe-response.dto";
 import type { SaveRecipeDto } from "./dto/save-recipe.dto";
+import type { ReplaceRecipeContentDto } from "./dto/replace-recipe-content.dto";
 import type { UpdateRecipeDto } from "./dto/update-recipe.dto";
 import { rankRecipeHits } from "./search-rank";
 
@@ -177,13 +179,14 @@ export class RecipesService {
   }
 
   /**
-   * Partial update: only the fields sent change; lines and steps are replaced
+   * Partial update: only the fields sent change (updatedAt is set explicitly
+   * when only lines or steps do, as Prisma doesn't bump it for nested writes); lines and steps are replaced
    * only when sent; the cover image stays as it is.
    */
   async update(
     ownerUserId: string,
     id: string,
-    dto: UpdateRecipeDto,
+    { ifUpdatedAt, ...dto }: UpdateRecipeDto,
   ): Promise<RecipeView> {
     await this.getOwned(ownerUserId, id);
     for (const key of [
@@ -213,17 +216,75 @@ export class RecipesService {
       data.timeMinutes = dto.timeMinutes ?? null;
 
     const recipe = await this.prisma.$transaction(async (tx) => {
+      if (ifUpdatedAt !== undefined) {
+        await this.holdVersion(tx, ownerUserId, id, ifUpdatedAt);
+      }
       if (dto.ingredients !== undefined) {
         await tx.recipeIngredient.deleteMany({ where: { recipeId: id } });
         data.lines = createLines(lines(dto));
+        data.updatedAt = new Date();
       }
       if (dto.steps !== undefined) {
         await tx.recipeStep.deleteMany({ where: { recipeId: id } });
         data.steps = createSteps(steps(dto));
+        data.updatedAt = new Date();
       }
       return tx.recipe.update({ where: { id }, data, include: withContent });
     });
     return toView(recipe);
+  }
+
+  /**
+   * The AI connector's content edit: description, ingredients and steps, each
+   * replaced when sent. Same rules as update(), but with a mandatory version.
+   */
+  replaceContent(
+    ownerUserId: string,
+    id: string,
+    dto: ReplaceRecipeContentDto,
+  ): Promise<RecipeView> {
+    if (
+      dto.descriptionMd === undefined &&
+      dto.ingredients === undefined &&
+      dto.steps === undefined
+    ) {
+      throw new BadRequestException(
+        "Send descriptionMd, ingredients or steps; there is nothing to change",
+      );
+    }
+    return this.update(ownerUserId, id, dto);
+  }
+
+  /**
+   * Inside the transaction: matches the recipe only at the version the caller
+   * read and keeps its row locked until commit, so nothing can change it
+   * between this check and the write. A mismatch rolls the transaction back.
+   */
+  private async holdVersion(
+    tx: Prisma.TransactionClient,
+    ownerUserId: string,
+    id: string,
+    ifUpdatedAt: string,
+  ): Promise<void> {
+    const expected = new Date(ifUpdatedAt);
+    const held = await tx.recipe.updateMany({
+      where: { id, ownerUserId, updatedAt: expected },
+      data: { updatedAt: expected },
+    });
+    if (held.count > 0) return;
+    const current = await tx.recipe.findFirst({
+      where: { id, ownerUserId },
+      select: { updatedAt: true },
+    });
+    if (!current) throw new NotFoundException("Recipe not found");
+    throw new ProblemException({
+      status: 409,
+      type: problemType("recipe-changed"),
+      title: "Recipe changed",
+      detail:
+        "The recipe changed since it was read. Read it again (meals.recipe) and apply the change again.",
+      extensions: { updatedAt: current.updatedAt.toISOString() },
+    });
   }
 
   /**
