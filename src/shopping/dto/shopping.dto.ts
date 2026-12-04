@@ -139,6 +139,11 @@ export class RemoveTickedDto {
 }
 
 export class RemovedCount {
+  @ApiProperty({
+    type: "integer",
+    minimum: 0,
+    description: "How many lines were removed.",
+  })
   removed!: number;
 }
 

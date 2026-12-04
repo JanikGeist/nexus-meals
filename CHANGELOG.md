@@ -6,8 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-04
+
 ### Added
 
+- The OpenAPI document describes the response of every AI connector tool route (fields, nullability, enums), so the connector can publish each tool's result schema; the Jest specs now run the Swagger plugin as `nest build` does. Responses are unchanged
 - `PATCH /recipes/{id}/details` (the AI connector's `recipe_update`, scalar fields only) and `PATCH /recipes/{id}/content` (the new `recipe_replace_content` tool: description, ingredients and steps, needs the user's approval and the `updatedAt` the caller read)
 - `from` and `to` (the week's Monday and Sunday) on every week response
 - `GET /plan/week` and `POST /plan/week/open`: a week picked by `date` (any day in it) or by `isoYear` + `isoWeek`; both or neither is a 400. The AI connector's `week` and `plan_open_week` use them
@@ -133,7 +136,8 @@ All notable changes to this project are documented here. The format is based on
 - Recipe cover image
 - Description excerpt on recipe list items
 
-[Unreleased]: https://github.com/JanikGeist/nexus-meals/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-meals/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/JanikGeist/nexus-meals/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/JanikGeist/nexus-meals/compare/v1.6.0...v1.6.1
