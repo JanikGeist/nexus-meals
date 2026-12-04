@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- The OpenAPI document describes the response of every AI connector tool route (fields, nullability, enums), so the connector can publish each tool's result schema; the Jest specs now run the Swagger plugin as `nest build` does. Responses are unchanged
 - `PATCH /recipes/{id}/details` (the AI connector's `recipe_update`, scalar fields only) and `PATCH /recipes/{id}/content` (the new `recipe_replace_content` tool: description, ingredients and steps, needs the user's approval and the `updatedAt` the caller read)
 - `from` and `to` (the week's Monday and Sunday) on every week response
 - `GET /plan/week` and `POST /plan/week/open`: a week picked by `date` (any day in it) or by `isoYear` + `isoWeek`; both or neither is a 400. The AI connector's `week` and `plan_open_week` use them

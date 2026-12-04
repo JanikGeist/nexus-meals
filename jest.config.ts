@@ -5,7 +5,14 @@ const config: Config = {
   rootDir: '.',
   testRegex: 'test/.*\\.spec\\.ts$',
   transform: {
-    '^.+\\.(t|j)s$': 'ts-jest',
+    '^.+\\.(t|j)s$': [
+      'ts-jest',
+      {
+        astTransformers: {
+          before: ['<rootDir>/test/support/swagger-transformer.js'],
+        },
+      },
+    ],
   },
   collectCoverageFrom: ['src/**/*.(t|j)s'],
   coverageDirectory: 'coverage',

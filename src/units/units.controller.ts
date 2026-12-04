@@ -1,12 +1,25 @@
 import { Controller, Get, UseGuards } from "@nestjs/common";
-import { ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiProperty,
+  ApiTags,
+} from "@nestjs/swagger";
 import { ForwardedIdentityGuard } from "@janikgeist/nexus-authz";
 import { McpTool } from "@janikgeist/nexus-authz/mcp";
 import { UNIT_CODES, UNIT_DIMENSION, type Dimension } from "./units";
 
+// Declared here, not in a *.dto.ts file, so the Swagger plugin skips it.
 export class UnitView {
+  @ApiProperty({ type: String })
   code!: string;
+
   /** MASS and VOLUME convert within themselves (G↔KG, ML↔L); null never converts. */
+  @ApiProperty({
+    type: String,
+    enum: ["MASS", "VOLUME"],
+    nullable: true,
+  })
   dimension!: Dimension | null;
 }
 
