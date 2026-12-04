@@ -107,11 +107,12 @@ export class ShoppingService {
   async ticked(ownerUserId: string): Promise<TickedLinesView> {
     const lines = (await this.get(ownerUserId)).lines.filter((l) => l.ticked);
     const names = lines.map((l) => l.name).join(", ");
+    const chars = Array.from(names);
     return {
       title: `${lines.length} ticked ${lines.length === 1 ? "line" : "lines"}`,
       summary:
-        names.length > TICKED_SUMMARY_MAX
-          ? `${names.slice(0, TICKED_SUMMARY_MAX - 1)}…`
+        chars.length > TICKED_SUMMARY_MAX
+          ? `${chars.slice(0, TICKED_SUMMARY_MAX - 1).join("")}…`
           : names,
       count: lines.length,
     };

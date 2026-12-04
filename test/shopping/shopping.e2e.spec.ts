@@ -206,6 +206,21 @@ describe("Shopping HTTP (e2e)", () => {
     await http().get("/shopping/ticked").expect(401);
   });
 
+  it("GET /shopping/ticked cuts the summary by character, never inside a surrogate pair", async () => {
+    // 198 characters, then an emoji: it starts at code unit 198, so a cut
+    // at 199 code units would leave only its high surrogate
+    prisma.shoppingLine.findMany.mockResolvedValue([
+      LINE_ROW({ text: "x".repeat(198) + "😀" + "y".repeat(50), ticked: true }),
+    ] as never);
+    const res = await http().get("/shopping/ticked").set(IDENTITY).expect(200);
+    const summary: string = res.body.summary;
+    expect(summary).not.toMatch(
+      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/,
+    );
+    expect(summary.endsWith("😀…")).toBe(true);
+    expect(Array.from(summary)).toHaveLength(200);
+  });
+
   describe("POST /shopping/ticked/remove", () => {
     const post = (body?: unknown) => {
       const req = http().post("/shopping/ticked/remove").set(IDENTITY);
