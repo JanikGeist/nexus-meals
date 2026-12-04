@@ -14,7 +14,7 @@ import type {
   AddFromPlanDto,
   AddFromPlanResult,
   PlanCandidates,
-  PlanCandidatesQueryDto,
+  PlanCandidatesQuery,
 } from "./dto/plan-shopping.dto";
 import { ITEM_TEXT_MAX_LENGTH } from "./dto/shopping.dto";
 import { ensureList, ListBatch, loadLineStates, lockList } from "./store";
@@ -49,7 +49,7 @@ export class PlanShoppingService {
 
   async candidates(
     ownerUserId: string,
-    query: PlanCandidatesQueryDto,
+    query: PlanCandidatesQuery,
   ): Promise<PlanCandidates> {
     if (!isValidIsoWeek(query.isoYear, query.isoWeek)) {
       throw new BadRequestException(

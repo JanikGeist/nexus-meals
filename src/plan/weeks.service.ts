@@ -6,8 +6,14 @@ import {
 } from "@nestjs/common";
 import { ProblemException, problemType } from "@janikgeist/nexus-http";
 import type { Prisma } from "@prisma/client";
-import { formatDay } from "../common/date";
-import { isValidIsoWeek, mondayOf, weekDays } from "../common/iso-week";
+import { formatDay, toDateOnly } from "../common/date";
+import {
+  isoDayOfWeek,
+  isoWeekOf,
+  isValidIsoWeek,
+  mondayOf,
+  weekDays,
+} from "../common/iso-week";
 import { isDeadlock, isUniqueViolation } from "../common/prisma-errors";
 import { cleanName, normalizeName } from "../ingredients/ingredient-names";
 import { PrismaService } from "../prisma/prisma.service";
@@ -15,11 +21,17 @@ import { MAX_SLOTS } from "../settings/dto/save-slot.dto";
 import { SlotsService } from "../settings/slots.service";
 import type {
   ClearResult,
+  DayView,
   WeekSlotView,
   WeekView,
 } from "./dto/week-response.dto";
 import { lockWeek, ownedWeekSlot, renumber } from "./plan-access";
-import { toEntryView, weekTotals } from "./week-view";
+import {
+  summarizeEntries,
+  toEntryView,
+  weekdayName,
+  weekTotals,
+} from "./week-view";
 
 type Tx = Prisma.TransactionClient;
 
@@ -293,6 +305,41 @@ export class WeeksService {
     return { removed: count };
   }
 
+  /** What is planned on one calendar day (its week need not be opened). */
+  async day(ownerUserId: string, date: string): Promise<DayView> {
+    const { isoYear, isoWeek, day } = dayOf(date);
+    const week = await this.get(ownerUserId, isoYear, isoWeek);
+    const slotAt = new Map(week.slots.map((s, i) => [s.id, { ...s, i }]));
+    const entries = week.entries
+      .filter((e) => e.day === day)
+      .sort(
+        (a, b) =>
+          (slotAt.get(a.weekSlotId)?.i ?? 0) -
+            (slotAt.get(b.weekSlotId)?.i ?? 0) || a.position - b.position,
+      )
+      .map((e) => ({
+        ...e,
+        slotName: slotAt.get(e.weekSlotId)?.name ?? "",
+        date,
+        weekday: weekdayName(day),
+      }));
+    return {
+      date,
+      weekday: weekdayName(day),
+      title: `${weekdayName(day)} ${date}`,
+      entryCount: entries.length,
+      kcal: entries.reduce((sum, e) => sum + e.kcal, 0),
+      summary: summarizeEntries(entries),
+      entries,
+    };
+  }
+
+  /** Removes everything planned on one calendar day; the meals stay. */
+  clearDay(ownerUserId: string, date: string): Promise<ClearResult> {
+    const { isoYear, isoWeek, day } = dayOf(date);
+    return this.clear(ownerUserId, isoYear, isoWeek, day);
+  }
+
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   async view(
@@ -373,4 +420,21 @@ function buildView(
 
 function names(name: string) {
   return { name: cleanName(name), nameNormalized: normalizeName(name) };
+}
+
+/** The ISO week and weekday (1 = Monday) of a calendar day; a 400 for anything else. */
+export function dayOf(date: string): {
+  isoYear: number;
+  isoWeek: number;
+  day: number;
+} {
+  try {
+    const d = toDateOnly(date);
+    if (formatDay(d) !== date) throw new RangeError();
+    const week = isoWeekOf(d);
+    if (!isValidIsoWeek(week.isoYear, week.isoWeek)) throw new RangeError();
+    return { ...week, day: isoDayOfWeek(d) };
+  } catch {
+    throw new BadRequestException("date must be a real day as YYYY-MM-DD");
+  }
 }

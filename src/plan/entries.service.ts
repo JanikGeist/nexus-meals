@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common";
 import { ProblemException, problemType } from "@janikgeist/nexus-http";
 import type { Prisma } from "@prisma/client";
+import { weekDays } from "../common/iso-week";
 import { isDeadlock } from "../common/prisma-errors";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -12,9 +13,12 @@ import {
   type CreateEntryDto,
   type UpdateEntryDto,
 } from "./dto/plan.dto";
-import type { PlanEntryView } from "./dto/week-response.dto";
+import type {
+  PlanEntryDetailView,
+  PlanEntryView,
+} from "./dto/week-response.dto";
 import { lockWeek, ownedWeekSlot, renumber } from "./plan-access";
-import { toEntryView } from "./week-view";
+import { toEntryView, weekdayName } from "./week-view";
 
 type Tx = Prisma.TransactionClient;
 
@@ -92,6 +96,30 @@ export class EntriesService {
       });
       return toEntryView(row);
     });
+  }
+
+  /** One entry with its meal's name and calendar day; someone else's is a 404. */
+  async get(ownerUserId: string, id: string): Promise<PlanEntryDetailView> {
+    const row = await this.prisma.planEntry.findFirst({
+      where: { id, weekSlot: { week: { ownerUserId } } },
+      select: {
+        ...entryFields,
+        weekSlot: {
+          select: {
+            name: true,
+            week: { select: { isoYear: true, isoWeek: true } },
+          },
+        },
+      },
+    });
+    if (!row) throw new NotFoundException("Entry not found");
+    const { isoYear, isoWeek } = row.weekSlot.week;
+    return {
+      ...toEntryView(row),
+      slotName: row.weekSlot.name,
+      date: weekDays(isoYear, isoWeek)[row.day - 1] ?? "",
+      weekday: weekdayName(row.day),
+    };
   }
 
   async update(

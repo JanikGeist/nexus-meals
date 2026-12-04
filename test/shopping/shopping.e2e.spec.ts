@@ -86,8 +86,39 @@ describe("Shopping HTTP (e2e)", () => {
     ["day 8", "?isoYear=2026&isoWeek=41&days=1,8"],
     ["a repeated day", "?isoYear=2026&isoWeek=41&days=1,1"],
     ["no week", "?days=1"],
+    ["a date and a week", "?date=2026-10-20&isoYear=2026&isoWeek=43&days=1"],
+    ["a bad date", "?date=2026-02-30&days=1"],
+    ["only a year", "?isoYear=2026&days=1"],
   ])("plan candidates: rejects %s", async (_label, q) => {
     await http().get(`/shopping/plan-candidates${q}`).set(IDENTITY).expect(400);
+  });
+
+  it("plan candidates: the week can be given as any date inside it", async () => {
+    prisma.planEntry.findMany.mockResolvedValue([]);
+    for (const q of [
+      "date=2026-10-20&days=1,2",
+      "isoYear=2026&isoWeek=43&days=1,2",
+    ]) {
+      const res = await http()
+        .get(`/shopping/plan-candidates?${q}`)
+        .set(IDENTITY)
+        .expect(200);
+      expect(res.body).toEqual({ recipes: [], oneOffs: [] });
+      expect(prisma.planEntry.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            day: { in: [1, 2] },
+            weekSlot: {
+              week: {
+                ownerUserId: expect.any(String),
+                isoYear: 2026,
+                isoWeek: 43,
+              },
+            },
+          }),
+        }),
+      );
+    }
   });
 
   it.each([

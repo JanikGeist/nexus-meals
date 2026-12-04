@@ -25,6 +25,7 @@ import {
   ForwardedIdentityGuard,
   type Identity,
 } from "@janikgeist/nexus-authz";
+import { resolveWeek } from "../plan/week-selector";
 import { McpTool } from "@janikgeist/nexus-authz/mcp";
 import {
   AddItemDto,
@@ -72,11 +73,25 @@ export class ShoppingController {
       "Recipes and one-offs planned in the chosen days of a week, with planned portions",
   })
   @ApiOkResponse({ type: PlanCandidates })
+  @ApiBadRequestResponse({
+    description: "Both or neither of date and isoYear + isoWeek, or bad days",
+  })
+  @McpTool({
+    name: "shopping_plan_candidates",
+    description:
+      "What the meal plan needs from the shop for some days of one week: the recipes planned there with plannedPortions (and their entryIds) and the one-off items. " +
+      "Pass the week as date (any day inside it as YYYY-MM-DD, e.g. today's date from nexus_whoami) or isoYear and isoWeek, never both, and days " +
+      '(comma-separated, 1 = Monday … 7 = Sunday, e.g. "1,2,3,4,5,6,7" for the whole week). Read-only: it adds nothing. ' +
+      "Put them on the list with meals_shopping_add_from_plan.",
+  })
   candidates(
     @CurrentIdentity() identity: Identity,
     @Query() query: PlanCandidatesQueryDto,
   ) {
-    return this.planShopping.candidates(identity.userId, query);
+    return this.planShopping.candidates(identity.userId, {
+      ...resolveWeek(query),
+      days: query.days,
+    });
   }
 
   @Post("add-from-plan")
@@ -88,6 +103,18 @@ export class ShoppingController {
   @ApiOkResponse({ type: AddFromPlanResult })
   @ApiNotFoundResponse({ description: "An entry is not the caller's" })
   @ApiBadRequestResponse({ description: "Portions don't match the recipes" })
+  @McpTool({
+    name: "shopping_add_from_plan",
+    description:
+      "Puts planned meals on the user's shopping list: entryIds and portions as read from meals_shopping_plan_candidates " +
+      "(every recipe among the entries needs one portions item with the number of portions to buy for; a one-off becomes a free-text line). " +
+      "It adds to what is already on the list (amounts of the same ingredient are summed into the oldest unticked line) and remembers nothing, " +
+      "so calling it twice for the same days adds everything twice: read meals_shopping_list first and do not repeat what is already there. " +
+      "Returns how many lines were added and how many amounts were merged into existing lines.",
+    scope: "meals:write",
+    destructiveHint: false,
+    idempotentHint: false,
+  })
   addFromPlan(
     @CurrentIdentity() identity: Identity,
     @Body() dto: AddFromPlanDto,

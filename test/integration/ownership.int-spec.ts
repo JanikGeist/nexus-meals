@@ -170,6 +170,11 @@ const FOREIGN: Case[] = [
     status: 404,
   },
   {
+    operation: "GET /plan/entries/{id}",
+    call: (a) => ({ path: `/plan/entries/${a.entry}` }),
+    status: 404,
+  },
+  {
     operation: "DELETE /plan/entries/{id}",
     call: (a) => ({ path: `/plan/entries/${a.entry}` }),
     status: 404,
@@ -320,6 +325,21 @@ const OWN: Array<{ operation: string; call: () => Call }> = [
       path: "/plan/week/open",
       body: { isoYear: YEAR, isoWeek: WEEK },
     }),
+  },
+  {
+    operation: "GET /plan/week/suggestions",
+    call: () => ({
+      path: `/plan/week/suggestions?isoYear=${YEAR}&isoWeek=${WEEK}&day=1&slotPosition=0`,
+    }),
+  },
+  {
+    // Alice plans in this week too: Bob sees and clears nothing of hers.
+    operation: "GET /plan/days/{date}",
+    call: () => ({ path: "/plan/days/2026-10-20" }),
+  },
+  {
+    operation: "DELETE /plan/days/{date}/entries",
+    call: () => ({ path: "/plan/days/2026-10-20/entries" }),
   },
   {
     operation: "GET /plan/weeks/{isoYear}/{isoWeek}/suggestions",
