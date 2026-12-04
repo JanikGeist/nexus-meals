@@ -312,6 +312,19 @@ describe("Recipes HTTP (e2e)", () => {
       expect(prisma.recipe.updateMany).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ["PATCH /recipes/:id", "", { title: "New" }],
+      ["PATCH /recipes/:id/details", "/details", { title: "New" }],
+      ["PATCH /recipes/:id/content", "/content", { steps: ["Stir."] }],
+    ])(
+      "%s answers a null ifUpdatedAt with 400, not a false 409",
+      async (_r, path, body) => {
+        await send(path, { ...body, ifUpdatedAt: null }).expect(400);
+        expect(prisma.recipe.updateMany).not.toHaveBeenCalled();
+        expect(prisma.recipe.update).not.toHaveBeenCalled();
+      },
+    );
+
     it("/content requires ifUpdatedAt", async () => {
       await send("/content", { steps: ["Stir."] }).expect(400);
       expect(prisma.recipe.update).not.toHaveBeenCalled();
