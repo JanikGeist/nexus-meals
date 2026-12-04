@@ -16,7 +16,7 @@ export class ReplaceRecipeContentDto extends PickType(UpdateRecipeDto, [
   @ApiProperty({
     format: "date-time",
     description:
-      "The recipe's updatedAt from meals.recipe; refused with 409 (recipe-changed) if the recipe changed since",
+      "The recipe's updatedAt from meals_recipe; refused with 409 (recipe-changed) if the recipe changed since",
   })
   @IsDateString()
   ifUpdatedAt!: string;

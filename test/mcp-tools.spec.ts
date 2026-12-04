@@ -60,7 +60,7 @@ describe("MCP tools", () => {
     expect(tools.sort()).toEqual([
       "DELETE /recipes/{id} recipe_delete",
       "GET /ingredients ingredients",
-      "GET /plan/weeks/{isoYear}/{isoWeek} week",
+      "GET /plan/week week",
       "GET /recipes recipes",
       "GET /recipes/{id} recipe",
       "GET /recipes/{id}/plan-usage recipe_plan_usage",
@@ -71,9 +71,9 @@ describe("MCP tools", () => {
       "PATCH /shopping/lines/{id} shopping_update",
       "POST /ingredients ingredient_create",
       "POST /plan/entries plan_add",
-      "POST /recipes recipe_create",
+      "POST /plan/week/open plan_open_week",
+      "POST /recipes/text-only recipe_create",
       "POST /shopping/items shopping_add",
-      "PUT /plan/weeks/{isoYear}/{isoWeek} plan_open_week",
     ]);
   });
 
@@ -84,6 +84,7 @@ describe("MCP tools", () => {
       preview: {
         path: "/api/meals/recipes/{id}",
         title: "title",
+        details: ["kcalPerPortion", "timeMinutes"],
         consequence: {
           path: "/api/meals/recipes/{id}/plan-usage",
           count: "entries",
@@ -114,8 +115,8 @@ describe("MCP tools", () => {
       ["/shopping/items", "post"],
       ["/shopping/lines/{id}", "patch"],
       ["/plan/entries", "post"],
-      ["/plan/weeks/{isoYear}/{isoWeek}", "put"],
-      ["/recipes", "post"],
+      ["/plan/week/open", "post"],
+      ["/recipes/text-only", "post"],
       ["/recipes/{id}/details", "patch"],
       ["/recipes/{id}/content", "patch"],
       ["/ingredients", "post"],
@@ -131,7 +132,7 @@ describe("MCP tools", () => {
       destructiveHint: true,
       idempotentHint: true,
     });
-    expect(extension("/plan/weeks/{isoYear}/{isoWeek}", "put")).toMatchObject({
+    expect(extension("/plan/week/open", "post")).toMatchObject({
       destructiveHint: false,
       idempotentHint: true,
     });
@@ -139,6 +140,9 @@ describe("MCP tools", () => {
 
   // Recipe delete is a tool only as a sensitive one (approval first, TKT-83).
   it("never exposes the full replace, duplicate, ingredient edits or admin routes", () => {
+    expect(extension("/recipes", "post")).toBeUndefined();
+    expect(extension("/plan/weeks/{isoYear}/{isoWeek}", "get")).toBeUndefined();
+    expect(extension("/plan/weeks/{isoYear}/{isoWeek}", "put")).toBeUndefined();
     expect(extension("/recipes/{id}", "put")).toBeUndefined();
     expect(extension("/recipes/{id}", "patch")).toBeUndefined();
     expect(extension("/recipes/{id}/duplicate", "post")).toBeUndefined();
@@ -155,6 +159,111 @@ describe("MCP tools", () => {
         Object.keys(document.paths[p]!).filter((m) => extension(p, m)),
       ),
     ).toEqual([]);
+  });
+
+  const descriptions = () =>
+    Object.values(document.paths).flatMap((item) =>
+      Object.values(item).flatMap((op) => {
+        const x = (op as { "x-mcp"?: { name: string; description: string } })[
+          "x-mcp"
+        ];
+        return x ? [x] : [];
+      }),
+    );
+
+  it("names other tools as <source>_<name> and only tools that exist", () => {
+    const own = new Set(descriptions().map((t) => `meals_${t.name}`));
+    // Tools of the other services this one's descriptions may point to.
+    const foreign = /^(todos_create|nexus_whoami|vacations_[a-z_]+)$/;
+    const reference = /\b(?:meals|todos|nexus|vacations)[._][a-z_]+\b/g;
+    for (const { description } of descriptions()) {
+      for (const ref of description.match(reference) ?? []) {
+        expect(own.has(ref) || foreign.test(ref)).toBe(true);
+      }
+    }
+    expect(descriptions().length).toBeGreaterThan(10);
+  });
+
+  it("explains the week tools' either/or and where today's date comes from", () => {
+    const week = descriptions().find((t) => t.name === "week")!;
+    const open = descriptions().find((t) => t.name === "plan_open_week")!;
+    for (const tool of [week, open]) {
+      expect(tool.description).toContain("nexus_whoami");
+      expect(tool.description).toContain("isoYear");
+      expect(tool.description).toContain("never both");
+    }
+  });
+
+  it("types the week selector for the tool schema: a date, and integers within the supported weeks", () => {
+    const operation = (path: string, method: string) =>
+      (
+        document.paths[path] as unknown as Record<
+          string,
+          {
+            parameters?: Array<{
+              name: string;
+              schema?: Record<string, unknown>;
+            }>;
+            requestBody?: unknown;
+          }
+        >
+      )[method]!;
+    const query = Object.fromEntries(
+      (operation("/plan/week", "get").parameters ?? []).map((p) => [
+        p.name,
+        p.schema,
+      ]),
+    );
+    expect(query["date"]).toMatchObject({ type: "string", format: "date" });
+    expect(query["isoYear"]).toMatchObject({
+      type: "integer",
+      minimum: 2000,
+      maximum: 2100,
+    });
+    expect(query["isoWeek"]).toMatchObject({
+      type: "integer",
+      minimum: 1,
+      maximum: 53,
+    });
+    const body = (
+      document as unknown as {
+        components: { schemas: Record<string, { properties?: object }> };
+      }
+    ).components.schemas["WeekBodyDto"]!.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(body["date"]).toMatchObject({ type: "string", format: "date" });
+    expect(body["isoYear"]).toMatchObject({ type: "integer", minimum: 2000 });
+    expect(body["isoWeek"]).toMatchObject({ type: "integer", maximum: 53 });
+  });
+
+  it("gives every id field of a tool's input format uuid", () => {
+    const schemas = (
+      document as unknown as {
+        components: {
+          schemas: Record<
+            string,
+            { properties?: Record<string, { format?: string }> }
+          >;
+        };
+      }
+    ).components.schemas;
+    for (const [schema, fields] of [
+      ["CreateEntryDto", ["weekSlotId", "recipeId"]],
+      ["AddItemDto", ["ingredientId"]],
+    ] as const) {
+      for (const field of fields) {
+        expect([schema, field, schemas[schema]?.properties?.[field]]).toEqual([
+          schema,
+          field,
+          expect.objectContaining({ format: "uuid" }),
+        ]);
+      }
+    }
+    expect(schemas["CreateRecipeTextOnlyDto"]?.properties).not.toHaveProperty(
+      "imageFileId",
+    );
   });
 
   it("passes the nexus-authz MCP checks", () => {

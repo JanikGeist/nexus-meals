@@ -51,6 +51,10 @@ export class WeekView {
   isoWeek!: number;
   /** The Monday, "YYYY-MM-DD". */
   weekStart!: string;
+  /** The first day of the week (Monday), "YYYY-MM-DD"; same as weekStart. */
+  from!: string;
+  /** The last day of the week (Sunday), "YYYY-MM-DD". */
+  to!: string;
   /** Monday to Sunday, "YYYY-MM-DD". */
   days!: string[];
   slots!: WeekSlotView[];

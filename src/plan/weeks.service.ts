@@ -356,12 +356,15 @@ function buildView(
   slots: WeekSlotView[],
   entries: ReturnType<typeof toEntryView>[],
 ): WeekView {
+  const days = weekDays(isoYear, isoWeek);
   return {
     materialized,
     isoYear,
     isoWeek,
     weekStart: formatDay(mondayOf(isoYear, isoWeek)),
-    days: weekDays(isoYear, isoWeek),
+    from: days[0]!,
+    to: days[6]!,
+    days,
     slots,
     entries,
     totals: weekTotals(slots, entries),

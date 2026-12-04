@@ -21,6 +21,8 @@ const trim = ({ value }: { value: unknown }) =>
  * needs a unit) or a free-text item. Exactly one of ingredientId / text.
  */
 export class AddItemDto {
+  /** An ingredient id from the ingredient search; send this or text, not both. */
+  @ApiPropertyOptional({ format: "uuid" })
   @IsOptional()
   @IsUUID()
   ingredientId?: string;

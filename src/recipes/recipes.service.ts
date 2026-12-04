@@ -282,7 +282,7 @@ export class RecipesService {
       type: problemType("recipe-changed"),
       title: "Recipe changed",
       detail:
-        "The recipe changed since it was read. Read it again (meals.recipe) and apply the change again.",
+        "The recipe changed since it was read. Read it again (meals_recipe) and apply the change again.",
       extensions: { updatedAt: current.updatedAt.toISOString() },
     });
   }

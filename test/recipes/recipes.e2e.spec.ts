@@ -88,6 +88,55 @@ describe("Recipes HTTP (e2e)", () => {
     });
   });
 
+  describe("POST /recipes/text-only (the AI connector's recipe_create)", () => {
+    const textOnly = (body: unknown) =>
+      request(app.getHttpServer())
+        .post("/recipes/text-only")
+        .set(IDENTITY)
+        .send(body as object);
+
+    it("requires the forwarded identity", async () => {
+      await request(app.getHttpServer())
+        .post("/recipes/text-only")
+        .send(VALID)
+        .expect(401);
+    });
+
+    it("creates a recipe without a cover", async () => {
+      const res = await textOnly(VALID).expect(201);
+      expect(res.body.ingredients[0]).toMatchObject({ amount: "0.5" });
+      const data = prisma.recipe.create.mock.calls[0]![0].data;
+      expect(data).toMatchObject({ ownerUserId: OWNER, title: "Onion soup" });
+      expect(data.imageFileId ?? null).toBeNull();
+      expect(files.describe).not.toHaveBeenCalled();
+    });
+
+    it("rejects imageFileId as an unknown field", async () => {
+      await textOnly({ ...VALID, imageFileId: ONION }).expect(400);
+      await textOnly({ ...VALID, imageFileId: null }).expect(400);
+      expect(prisma.recipe.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["no title", { title: undefined }],
+      ["an empty title", { title: "  " }],
+      ["no kcal", { kcalPerPortion: undefined }],
+      ["zero portions", { basePortions: 0 }],
+      [
+        "an amount without a unit",
+        { ingredients: [{ ingredientId: ONION, amount: "250" }] },
+      ],
+      ["an unknown field", { rating: 5 }],
+    ])("validates like the web route: %s", async (_case, change) => {
+      await textOnly({ ...VALID, ...change }).expect(400);
+      expect(prisma.recipe.create).not.toHaveBeenCalled();
+    });
+
+    it("the web route still takes imageFileId", async () => {
+      await post({ ...VALID, imageFileId: undefined }).expect(201);
+    });
+  });
+
   it.each([
     ["amount 0", { amount: 0, unit: "G" }],
     ["a negative amount", { amount: "-1", unit: "G" }],

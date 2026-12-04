@@ -170,4 +170,156 @@ describe("Plan HTTP (e2e)", () => {
       "https://nexusofconstructs.de/problems/no-slots",
     );
   });
+
+  describe("the AI week routes", () => {
+    it("require the forwarded identity", async () => {
+      await http().get("/plan/week?date=2026-10-07").expect(401);
+      await http().post("/plan/week/open").send({}).expect(401);
+    });
+
+    it("GET /plan/week takes a date and returns the week with from and to", async () => {
+      const res = await http()
+        .get("/plan/week?date=2026-10-11")
+        .set(IDENTITY)
+        .expect(200);
+      expect(res.body).toMatchObject({
+        isoYear: 2026,
+        isoWeek: 41,
+        weekStart: "2026-10-05",
+        from: "2026-10-05",
+        to: "2026-10-11",
+      });
+    });
+
+    it.each([
+      ["2025-12-29", 2026, 1, "2025-12-29", "2026-01-04"],
+      ["2026-12-31", 2026, 53, "2026-12-28", "2027-01-03"],
+    ])("maps %s to %i-W%i", async (date, isoYear, isoWeek, from, to) => {
+      const res = await http()
+        .get(`/plan/week?date=${date}`)
+        .set(IDENTITY)
+        .expect(200);
+      expect(res.body).toMatchObject({ isoYear, isoWeek, from, to });
+    });
+
+    it("GET /plan/week takes isoYear and isoWeek", async () => {
+      const res = await http()
+        .get("/plan/week?isoYear=2026&isoWeek=53")
+        .set(IDENTITY)
+        .expect(200);
+      expect(res.body).toMatchObject({ from: "2026-12-28", to: "2027-01-03" });
+    });
+
+    it.each([
+      "",
+      "?date=2026-10-07&isoYear=2026&isoWeek=41",
+      "?date=2026-10-07&isoYear=2026",
+      "?isoYear=2026",
+      "?isoWeek=41",
+      "?date=2026-02-30",
+      "?date=07.10.2026",
+      "?isoYear=abc&isoWeek=1",
+      "?isoYear=2026&isoWeek=1.5",
+      "?isoYear=2027&isoWeek=53",
+      "?isoYear=2026&isoWeek=0",
+      "?date=2026-10-07&x=1",
+      "?date=0000-01-01",
+      "?date=9999-12-31",
+      "?isoYear=1999&isoWeek=52",
+      "?isoYear=2026&isoWeek=54",
+    ])("GET /plan/week%s is a 400 Problem Details", async (query) => {
+      const res = await http()
+        .get(`/plan/week${query}`)
+        .set(IDENTITY)
+        .expect(400);
+      expect(res.headers["content-type"]).toContain("application/problem+json");
+      expect(res.body.status).toBe(400);
+    });
+
+    it.each([
+      { date: null },
+      { isoYear: null, isoWeek: 41 },
+      { isoYear: 2026, isoWeek: null },
+      { date: "0000-01-01" },
+      { date: "0000-01-02" },
+      { date: "9999-12-31" },
+      { isoYear: 2026.5, isoWeek: 1 },
+      { isoYear: 1999, isoWeek: 52 },
+      { isoYear: 2026, isoWeek: 54 },
+      { date: "2026-10-07", isoYear: 2026, isoWeek: 41 },
+      {},
+    ])(
+      "POST /plan/week/open with %j is a 400 Problem Details",
+      async (body) => {
+        const res = await http()
+          .post("/plan/week/open")
+          .set(IDENTITY)
+          .send(body)
+          .expect(400);
+        expect(res.headers["content-type"]).toContain(
+          "application/problem+json",
+        );
+        expect(res.body.status).toBe(400);
+      },
+    );
+
+    it("the path routes still work and also return from and to", async () => {
+      const res = await http()
+        .get("/plan/weeks/2026/41")
+        .set(IDENTITY)
+        .expect(200);
+      expect(res.body).toMatchObject({ from: "2026-10-05", to: "2026-10-11" });
+    });
+
+    it("POST /plan/week/open takes the week in the body (a 409 without meals)", async () => {
+      for (const body of [
+        { date: "2026-10-07" },
+        { isoYear: 2026, isoWeek: 41 },
+      ]) {
+        const res = await http()
+          .post("/plan/week/open")
+          .set(IDENTITY)
+          .send(body)
+          .expect(409);
+        expect(res.body.type).toBe(
+          "https://nexusofconstructs.de/problems/no-slots",
+        );
+      }
+    });
+
+    it("POST /plan/week/open answers 200 for a week", async () => {
+      prisma.planWeek.findUnique.mockResolvedValueOnce({ id: "w" } as never);
+      prisma.planWeekSlot.findMany.mockResolvedValueOnce([]);
+      prisma.planEntry.findMany.mockResolvedValueOnce([]);
+      const res = await http()
+        .post("/plan/week/open")
+        .set(IDENTITY)
+        .send({ date: "2026-12-31" })
+        .expect(200);
+      expect(res.body).toMatchObject({
+        materialized: true,
+        isoYear: 2026,
+        isoWeek: 53,
+        from: "2026-12-28",
+        to: "2027-01-03",
+      });
+    });
+
+    it.each([
+      {},
+      { date: "2026-10-07", isoYear: 2026, isoWeek: 41 },
+      { isoYear: 2026 },
+      { date: "2026-13-01" },
+      { isoYear: "2026", isoWeek: "41" },
+      { isoYear: 2026, isoWeek: 54 },
+      { date: "2026-10-07", extra: true },
+    ])("POST /plan/week/open with %j is a 400", async (body) => {
+      const res = await http()
+        .post("/plan/week/open")
+        .set(IDENTITY)
+        .send(body)
+        .expect(400);
+      expect(res.headers["content-type"]).toContain("application/problem+json");
+    });
+  });
 });

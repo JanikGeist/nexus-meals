@@ -13,6 +13,7 @@ import {
   Min,
   MinLength,
 } from "class-validator";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { MAX_SLOTS } from "../../settings/dto/save-slot.dto";
 
 export const MAX_PORTIONS = 20;
@@ -26,6 +27,8 @@ const trim = ({ value }: { value: unknown }) =>
 
 /** Body of POST /plan/entries: a recipe with portions, or a one-off item. */
 export class CreateEntryDto {
+  /** A slot id from the week (an opened week; templates have no ids). */
+  @ApiProperty({ format: "uuid" })
   @IsUUID()
   weekSlotId!: string;
 
@@ -35,17 +38,20 @@ export class CreateEntryDto {
   @Max(7)
   day!: number;
 
+  /** The recipe to plan; use together with portions, never with oneOffName/oneOffKcal. */
+  @ApiPropertyOptional({ format: "uuid" })
   @IsOptional()
   @IsUUID()
   recipeId?: string;
 
-  /** Whole portions of the recipe. */
+  /** Whole portions of the recipe; use together with recipeId. */
   @IsOptional()
   @IsInt()
   @Min(1)
   @Max(MAX_PORTIONS)
   portions?: number;
 
+  /** Name of a one-off item; use together with oneOffKcal, never with recipeId/portions. */
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -53,7 +59,7 @@ export class CreateEntryDto {
   @MaxLength(ONE_OFF_NAME_MAX_LENGTH)
   oneOffName?: string;
 
-  /** Total kcal of the one-off item. */
+  /** Total kcal of the one-off item; use together with oneOffName. */
   @IsOptional()
   @IsInt()
   @Min(0)
@@ -86,6 +92,7 @@ export class UpdateEntryDto {
   @Max(ONE_OFF_KCAL_MAX)
   oneOffKcal?: number;
 
+  @ApiPropertyOptional({ format: "uuid" })
   @IsOptional()
   @IsUUID()
   weekSlotId?: string;

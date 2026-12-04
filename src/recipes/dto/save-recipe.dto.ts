@@ -12,6 +12,7 @@ import {
   MinLength,
   ValidateNested,
 } from "class-validator";
+import { ApiPropertyOptional } from "@nestjs/swagger";
 import { RecipeLineDto } from "./recipe-line.dto";
 
 const trim = ({ value }: { value: unknown }) =>
@@ -53,6 +54,7 @@ export class SaveRecipeDto {
    * Cover image: the id of an image in the caller's Files (uploaded there by
    * the browser). Omitted or null removes the cover; the file itself stays.
    */
+  @ApiPropertyOptional({ format: "uuid", nullable: true })
   @IsOptional()
   @IsUUID()
   imageFileId?: string | null;

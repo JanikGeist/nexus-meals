@@ -225,6 +225,16 @@ const FOREIGN: Case[] = [
     status: 400,
   },
   {
+    operation: "POST /recipes/text-only",
+    call: (a) => ({
+      path: "/recipes/text-only",
+      body: recipeBody("bob's", {
+        ingredients: [{ ingredientId: a.ingredient, amount: "1", unit: "G" }],
+      }),
+    }),
+    status: 400,
+  },
+  {
     operation: "PUT /settings/slots/order",
     call: (a) => ({ path: "/settings/slots/order", body: { ids: [a.slot] } }),
     status: [400, 404],
@@ -298,6 +308,18 @@ const OWN: Array<{ operation: string; call: () => Call }> = [
   {
     operation: "PUT /plan/weeks/{isoYear}/{isoWeek}",
     call: () => ({ path: W }),
+  },
+  {
+    // 2026-10-20 is a Tuesday of 2026-W43.
+    operation: "GET /plan/week",
+    call: () => ({ path: "/plan/week?date=2026-10-20" }),
+  },
+  {
+    operation: "POST /plan/week/open",
+    call: () => ({
+      path: "/plan/week/open",
+      body: { isoYear: YEAR, isoWeek: WEEK },
+    }),
   },
   {
     operation: "GET /plan/weeks/{isoYear}/{isoWeek}/suggestions",

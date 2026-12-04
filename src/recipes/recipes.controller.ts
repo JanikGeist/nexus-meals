@@ -31,6 +31,7 @@ import {
 } from "@janikgeist/nexus-authz";
 import { McpTool } from "@janikgeist/nexus-authz/mcp";
 import { PlanUsage } from "../plan/dto/week-response.dto";
+import { CreateRecipeTextOnlyDto } from "./dto/create-recipe-text-only.dto";
 import { ImageQueryDto } from "./dto/image-query.dto";
 import { QueryRecipesDto } from "./dto/query-recipes.dto";
 import { RecipePage, RecipeView } from "./dto/recipe-response.dto";
@@ -57,16 +58,35 @@ export class RecipesController {
   @ApiBadRequestResponse({
     description: "Invalid body, or an ingredient the caller can't use",
   })
+  create(@CurrentIdentity() identity: Identity, @Body() dto: SaveRecipeDto) {
+    return this.recipes.create(identity.userId, dto);
+  }
+
+  // Registered before every `:id` route: the first match wins.
+  @Post("text-only")
+  @ApiOperation({
+    summary:
+      "Create a recipe without a cover image; the AI connector's `recipe_create`",
+  })
+  @ApiCreatedResponse({ type: RecipeView })
+  @ApiBadRequestResponse({
+    description:
+      "Invalid body (imageFileId is not accepted), or an ingredient the caller can't use",
+  })
   @McpTool({
     name: "recipe_create",
     description:
       "Saves a new recipe in the user's recipe book. Before calling: ask the user for kcalPerPortion and basePortions if they didn't say them " +
-      "(never estimate kcal), find every ingredient with meals.ingredients and create missing ones with meals.ingredient_create. " +
-      'Each ingredients line needs an ingredientId; amount needs a unit code (meals.units), a unit alone is fine (e.g. PINCH); note is free text like "sliced". ' +
-      "descriptionMd is Markdown; steps are plain text, one per step, in order. Cover images can only be added in the web app.",
+      "(never estimate kcal), find every ingredient with meals_ingredients and create missing ones with meals_ingredient_create. " +
+      "Each ingredients line needs an ingredientId (the id from meals_ingredients); amount needs a unit code (meals_units), a unit alone is fine (e.g. PINCH); " +
+      'note is free text like "sliced". descriptionMd is Markdown; steps are plain text, one per step, in order. ' +
+      "Cover images can only be added in the web app.",
     scope: "meals:write",
   })
-  create(@CurrentIdentity() identity: Identity, @Body() dto: SaveRecipeDto) {
+  createTextOnly(
+    @CurrentIdentity() identity: Identity,
+    @Body() dto: CreateRecipeTextOnlyDto,
+  ) {
     return this.recipes.create(identity.userId, dto);
   }
 
@@ -80,7 +100,7 @@ export class RecipesController {
     description:
       "Searches the user's recipe book. q matches the title or any ingredient name (e.g. q=lentils). " +
       "Returns a page of summaries (id, title, kcal per portion, portions); pass page and pageSize (default 24) for more. " +
-      "Use meals.recipe with an id for ingredients and steps.",
+      "Use meals_recipe with an id for ingredients and steps.",
   })
   list(@CurrentIdentity() identity: Identity, @Query() query: QueryRecipesDto) {
     return this.recipes.list(identity.userId, query);
@@ -191,9 +211,9 @@ export class RecipesController {
   @McpTool({
     name: "recipe_update",
     description:
-      "Changes the title, basePortions, kcalPerPortion or timeMinutes of one of the user's recipes (id from meals.recipes); only the fields passed change. " +
-      "It never touches the description, ingredients, steps or the cover image: use meals.recipe_replace_content for those. " +
-      "Pass ifUpdatedAt = the updatedAt from meals.recipe if you have read the recipe, so a parallel edit isn't overwritten. " +
+      "Changes the title, basePortions, kcalPerPortion or timeMinutes of one of the user's recipes (id from meals_recipes); only the fields passed change. " +
+      "It never touches the description, ingredients, steps or the cover image: use meals_recipe_replace_content for those. " +
+      "Pass ifUpdatedAt = the updatedAt from meals_recipe if you have read the recipe, so a parallel edit isn't overwritten. " +
       "Ask the user before changing kcalPerPortion; never estimate it.",
     scope: "meals:write",
     destructiveHint: true,
@@ -226,9 +246,9 @@ export class RecipesController {
   @McpTool({
     name: "recipe_replace_content",
     description:
-      "Replaces the description (Markdown), the ingredient lines and/or the steps of one of the user's recipes (id from meals.recipes). " +
-      "Every field passed replaces the whole stored one, so send the complete new list (read it with meals.recipe first); fields left out stay. " +
-      "Pass ifUpdatedAt = the updatedAt from meals.recipe; if the recipe changed since, the call is refused: read it again and redo the change. " +
+      "Replaces the description (Markdown), the ingredient lines and/or the steps of one of the user's recipes (id from meals_recipes). " +
+      "Every field passed replaces the whole stored one, so send the complete new list (read it with meals_recipe first); fields left out stay. " +
+      "Pass ifUpdatedAt = the updatedAt from meals_recipe; if the recipe changed since, the call is refused: read it again and redo the change. " +
       "The user approves every content change on an approval page first; if the result says approval is needed, tell them and call this " +
       "again with the same arguments once they approved.",
     scope: "meals:write",
@@ -260,7 +280,7 @@ export class RecipesController {
   @McpTool({
     name: "recipe_delete",
     description:
-      "Deletes one of the user's recipes for good (id from meals.recipes); its meal plan entries stay as one-off items with their kcal. " +
+      "Deletes one of the user's recipes for good (id from meals_recipes); its meal plan entries stay as one-off items with their kcal. " +
       "The user approves every deletion on an approval page first; if the result says approval is needed, tell them and call this " +
       "again with the same id once they approved.",
     scope: "meals:write",
@@ -268,7 +288,7 @@ export class RecipesController {
     preview: {
       path: "/api/meals/recipes/{id}",
       title: "title",
-      details: ["kcalPerPortion"],
+      details: ["kcalPerPortion", "timeMinutes"],
       consequence: {
         path: "/api/meals/recipes/{id}/plan-usage",
         count: "entries",

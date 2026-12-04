@@ -57,7 +57,7 @@ export class IngredientsController {
     name: "ingredients",
     description:
       "Searches the ingredient catalog (global ingredients first, then the user's own) by name in any language, e.g. q=onion. " +
-      "Returns at most limit hits (default 20, max 50) with id and default unit; use the id as ingredientId when adding to the shopping list.",
+      "Returns at most limit hits (default 20, max 50) with id and default unit; use the id as ingredientId in recipe lines and shopping items.",
   })
   search(
     @CurrentIdentity() identity: Identity,
@@ -75,7 +75,7 @@ export class IngredientsController {
   @McpTool({
     name: "ingredient_create",
     description:
-      "Creates a private ingredient for the user, for recipe lines and the shopping list. Only when meals.ingredients finds nothing that fits " +
+      "Creates a private ingredient for the user, for recipe lines and the shopping list. Only when meals_ingredients finds nothing that fits " +
       "(search in the user's language and in English first). Answers 409 if the user already has one with that name: then search again and use it.",
     scope: "meals:write",
   })

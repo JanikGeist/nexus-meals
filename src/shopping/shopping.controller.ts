@@ -104,8 +104,11 @@ export class ShoppingController {
   @McpTool({
     name: "shopping_add",
     description:
-      "Adds an item to the user's shopping list: either an ingredient (ingredientId from meals.ingredients, optional amount with a unit code, " +
-      'e.g. 2 PIECE onions; merges into an existing line of that ingredient) or free text (text, e.g. "kitchen roll"). Pass exactly one of ingredientId and text.',
+      "Adds groceries to the user's shopping list (not tasks or reminders: use todos_create for those). Pass exactly one of ingredientId and text. " +
+      "ingredientId (from meals_ingredients) with an optional amount and unit code (meals_units), e.g. 2 PIECE onions: it is added to the oldest unticked line " +
+      "of that ingredient with a matching unit (G and KG add up, ML and L add up, any other unit only to the same unit; a line without an amount takes the amount), " +
+      "otherwise a new line appears; a ticked line is never changed. An amount needs a unit. " +
+      'text (e.g. "kitchen roll") always becomes its own line, with no amount; adding the same text again makes another line.',
     scope: "meals:write",
   })
   addItem(@CurrentIdentity() identity: Identity, @Body() dto: AddItemDto) {
@@ -120,8 +123,10 @@ export class ShoppingController {
   @McpTool({
     name: "shopping_update",
     description:
-      "Changes a line of the shopping list (id from meals.shopping_list): ticked true/false ticks or unticks it; " +
-      "amount and unit change an own item, text changes a free-text item.",
+      "Changes a line of the shopping list (id from meals_shopping_list): ticked true/false ticks or unticks any line. " +
+      "amount and unit (with a unit code from meals_units, or null to clear) only work on an ingredient line that consists of own items only, not on a line with amounts from the meal plan and not on free text; " +
+      "the line is re-added, so it can merge into another unticked line of that ingredient and the returned id may differ. " +
+      "text changes a free-text line only.",
     scope: "meals:write",
     destructiveHint: true,
     idempotentHint: true,
