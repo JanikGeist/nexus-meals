@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ProblemException, problemType } from "@janikgeist/nexus-http";
+import { ProblemException, problemType } from "@nexusofconstructs/http";
 import type { Prisma } from "@prisma/client";
 import { isUniqueViolation } from "../common/prisma-errors";
 import {

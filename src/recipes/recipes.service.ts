@@ -5,7 +5,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import { ProblemException, problemType } from "@janikgeist/nexus-http";
+import { ProblemException, problemType } from "@nexusofconstructs/http";
 import { formatAmount, parseAmount } from "../common/amount";
 import { excerpt } from "../common/excerpt";
 import { escapeLike } from "../common/like";

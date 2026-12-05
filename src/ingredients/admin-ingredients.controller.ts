@@ -17,7 +17,7 @@ import {
   ApiOperation,
   ApiTags,
 } from "@nestjs/swagger";
-import { AdminGuard } from "@janikgeist/nexus-authz";
+import { AdminGuard } from "@nexusofconstructs/authz";
 import { AdminIngredientsService } from "./admin-ingredients.service";
 import {
   AdminCreateIngredientDto,

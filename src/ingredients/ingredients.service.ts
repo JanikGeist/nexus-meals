@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { ProblemException, problemType } from "@janikgeist/nexus-http";
+import { ProblemException, problemType } from "@nexusofconstructs/http";
 import type { Ingredient, IngredientName, Prisma } from "@prisma/client";
 import { escapeLike } from "../common/like";
 import { isUniqueViolation } from "../common/prisma-errors";

@@ -1,9 +1,9 @@
 import { Module } from "@nestjs/common";
-import { AuthzModule } from "@janikgeist/nexus-authz";
+import { AuthzModule } from "@nexusofconstructs/authz";
 import {
   MessagingModule,
   prismaIdempotencyStore,
-} from "@janikgeist/nexus-messaging";
+} from "@nexusofconstructs/messaging";
 import type { Prisma } from "@prisma/client";
 import { PrismaModule } from "./prisma/prisma.module";
 import { PrismaService } from "./prisma/prisma.service";

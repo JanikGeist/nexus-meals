@@ -5,8 +5,8 @@ import {
   applyRuntimeDefaults,
   ProblemDetailsFilter,
   problemValidationExceptionFactory,
-} from "@janikgeist/nexus-http";
-import { setupOpenApi } from "@janikgeist/nexus-http/swagger";
+} from "@nexusofconstructs/http";
+import { setupOpenApi } from "@nexusofconstructs/http/swagger";
 
 /** Request bodies above this are rejected with 413. Recipes with long descriptions and many lines outgrow Express' 100 kB default. */
 export const JSON_BODY_LIMIT = "1mb";

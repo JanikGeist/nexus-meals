@@ -8,8 +8,11 @@ import { Readable } from "stream";
 import { FilesClient } from "../../src/files/files.client";
 import { PrismaService } from "../../src/prisma/prisma.service";
 import { MY_STOCK, ONION, OWNER, RECIPE_ID, recipeRow } from "./fixtures";
-import { OIDC_CONFIG } from "@janikgeist/nexus-authz";
-import { createTestOidc, type TestOidc } from "@janikgeist/nexus-authz/testing";
+import { OIDC_CONFIG } from "@nexusofconstructs/authz";
+import {
+  createTestOidc,
+  type TestOidc,
+} from "@nexusofconstructs/authz/testing";
 
 let IDENTITY: Record<string, string>;
 let oidc: TestOidc;
