@@ -35,7 +35,7 @@ file is third-party data, not covered by this repo's Apache-2.0 license; see
 ## Errors
 
 Every error is an RFC 9457 Problem Details body (`application/problem+json`) from
-`@janikgeist/nexus-http`. These problem types are the ones a client tells apart
+`@nexusofconstructs/http`. These problem types are the ones a client tells apart
 (`type` = `https://nexusofconstructs.de/problems/<slug>`):
 
 | Slug                   | Status | When                                                                | Extensions           |
@@ -58,16 +58,13 @@ RabbitMQ and Keycloak. Then:
 ```bash
 cp .env.example .env    # passwords from the nexus-infra .env
 make -C ../nexus-infra keycloak-service-secret SERVICE=nexus-meals   # → OIDC_CLIENT_SECRET in .env
-docker compose build    # needs ~/.npm-token, see below
+docker compose build
 docker compose run --rm --no-deps nexus-meals sh -c "npx prisma migrate deploy && node dist/src/seed/seed-ingredients.js"   # the container doesn't migrate on start
 docker compose up -d
 curl http://nexus.localhost/api/meals/health
 ```
 
-The `@janikgeist/*` packages are installed from GitHub Packages, which needs a
-token even for reading: a classic personal access token with only
-`read:packages`, in `~/.npm-token` for the Docker build and in
-`NODE_AUTH_TOKEN` for `npm ci`.
+The `@nexusofconstructs/*` packages come from the public npm registry, so no token is needed.
 
 The migration step also seeds the ingredient catalog; running the seed again
 leaves existing ingredients untouched.
@@ -88,7 +85,7 @@ npm run test:integration
 
 The integration suites in `test/integration` need Docker: they start MySQL and
 RabbitMQ (the production images) with
-[`@janikgeist/nexus-testing`](https://github.com/JanikGeist/nexus-packages/tree/main/packages/testing)
+[`@nexusofconstructs/testing`](https://github.com/JanikGeist/nexus-packages/tree/main/packages/testing)
 and run the real app against them, with nexus-files replaced by a stand-in. They
 check that every route refuses another user's recipes, ingredients, slots, plan
 and shopping list, and never shows them (a new route without an entry in

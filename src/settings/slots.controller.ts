@@ -9,7 +9,7 @@ import {
   Put,
   UseGuards,
 } from "@nestjs/common";
-import { UuidParam } from "@janikgeist/nexus-http";
+import { UuidParam } from "@nexusofconstructs/http";
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -24,7 +24,7 @@ import {
   CurrentIdentity,
   ForwardedIdentityGuard,
   type Identity,
-} from "@janikgeist/nexus-authz";
+} from "@nexusofconstructs/authz";
 import {
   CreateSlotDto,
   ReorderSlotsDto,

@@ -11,7 +11,7 @@ import {
   Res,
   UseGuards,
 } from "@nestjs/common";
-import { UuidParam } from "@janikgeist/nexus-http";
+import { UuidParam } from "@nexusofconstructs/http";
 import type { Response } from "express";
 import {
   ApiBadRequestResponse,
@@ -28,8 +28,8 @@ import {
   CurrentIdentity,
   ForwardedIdentityGuard,
   type Identity,
-} from "@janikgeist/nexus-authz";
-import { McpTool } from "@janikgeist/nexus-authz/mcp";
+} from "@nexusofconstructs/authz";
+import { McpTool } from "@nexusofconstructs/authz/mcp";
 import { PlanUsage } from "../plan/dto/week-response.dto";
 import { CreateRecipeTextOnlyDto } from "./dto/create-recipe-text-only.dto";
 import { ImageQueryDto } from "./dto/image-query.dto";

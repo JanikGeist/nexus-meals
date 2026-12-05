@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { ProblemException, problemType } from "@janikgeist/nexus-http";
+import { ProblemException, problemType } from "@nexusofconstructs/http";
 import type { Prisma } from "@prisma/client";
 import { weekDays } from "../common/iso-week";
 import { isDeadlock } from "../common/prisma-errors";

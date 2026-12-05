@@ -1,4 +1,4 @@
-import type { ServiceTokenClient } from "@janikgeist/nexus-authz";
+import type { ServiceTokenClient } from "@nexusofconstructs/authz";
 import {
   FilesClient,
   FilesUnavailableError,

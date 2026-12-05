@@ -2,8 +2,6 @@ services:
   nexus-meals:
     build:
       context: .
-      secrets:
-        - npm_token
     image: ${MEALS_IMAGE:-nexus-meals:latest}
     container_name: nexus-meals
     restart: unless-stopped
@@ -44,8 +42,3 @@ networks:
     external: true
   nexus-meals-backend:
     external: true
-
-secrets:
-  # Classic PAT with only read:packages, for installing @janikgeist/* from GitHub Packages.
-  npm_token:
-    file: ${HOME}/.npm-token

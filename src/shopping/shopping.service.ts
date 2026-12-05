@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import { ProblemException, problemType } from "@janikgeist/nexus-http";
+import { ProblemException, problemType } from "@nexusofconstructs/http";
 import { formatAmount, parseAmount } from "../common/amount";
 import { isDeadlock } from "../common/prisma-errors";
 import { displayName } from "../ingredients/ingredient-names";

@@ -5,8 +5,8 @@ import {
   ApiProperty,
   ApiTags,
 } from "@nestjs/swagger";
-import { ForwardedIdentityGuard } from "@janikgeist/nexus-authz";
-import { McpTool } from "@janikgeist/nexus-authz/mcp";
+import { ForwardedIdentityGuard } from "@nexusofconstructs/authz";
+import { McpTool } from "@nexusofconstructs/authz/mcp";
 import { UNIT_CODES, UNIT_DIMENSION, type Dimension } from "./units";
 
 // Declared here, not in a *.dto.ts file, so the Swagger plugin skips it.

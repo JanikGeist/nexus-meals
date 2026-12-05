@@ -8,7 +8,7 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
-import { UuidParam } from "@janikgeist/nexus-http";
+import { UuidParam } from "@nexusofconstructs/http";
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -22,8 +22,8 @@ import {
   CurrentIdentity,
   ForwardedIdentityGuard,
   type Identity,
-} from "@janikgeist/nexus-authz";
-import { McpTool } from "@janikgeist/nexus-authz/mcp";
+} from "@nexusofconstructs/authz";
+import { McpTool } from "@nexusofconstructs/authz/mcp";
 import {
   CreatePrivateIngredientDto,
   ReplaceIngredientDto,
