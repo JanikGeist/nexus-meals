@@ -32,12 +32,17 @@ export function excerpt(
 // unterminated run of `[` (or `<`) made every start position scan to the end,
 // which is quadratic (1.37 s for 20,000 `<`, TKT-128).
 function plain(markdown: string): string {
-  return markdown
-    .replace(/!\[[^[\]]*\]\([^()]*\)/g, "") // images
-    .replace(/\[([^[\]]*)\]\([^()]*\)/g, "$1") // links → their text
-    .replace(/<[^<>]+>/g, "") // inline HTML
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "") // headings, quotes, list markers
-    .replace(/(\*\*|__|\*|_|~~|`)/g, "") // emphasis, code
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    markdown
+      .replace(/!\[[^[\]]*\]\([^()]*\)/g, "") // images
+      .replace(/\[([^[\]]*)\]\([^()]*\)/g, "$1") // links → their text
+      .replace(/<[^<>]+>/g, "") // inline HTML
+      .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "") // headings, quotes, list markers
+      .replace(/(\*\*|__|\*|_|~~|`)/g, "") // emphasis, code
+      // Removing a tag or a marker can join up a new tag opening
+      // ("<scr<b>ipt>"), so this runs after them; a plain "<" stays.
+      .replace(/<(?=[a-z/!?])/gi, "")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
