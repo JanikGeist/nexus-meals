@@ -37,6 +37,7 @@ describe("excerpt", () => {
     ["<scr<b>ipt>alert(1)</script> Suppe", "script>alert(1) Suppe"],
     ["<_img src=x Suppe", "img src=x Suppe"],
     ["Suppe <script", "Suppe script"],
+    ["<<b>script>Suppe", "script>Suppe"],
     ["Unter < 80 °C garen", "Unter < 80 °C garen"],
   ])("leaves no tag opening in %j", (input, expected) => {
     expect(excerpt(input)).toBe(expected);
