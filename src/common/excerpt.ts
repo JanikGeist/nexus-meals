@@ -31,13 +31,28 @@ export function excerpt(
 // The bracket classes exclude the opening character too: with `[^\]]*` an
 // unterminated run of `[` (or `<`) made every start position scan to the end,
 // which is quadratic (1.37 s for 20,000 `<`, TKT-128).
+// Emphasis goes before HTML: removing its markers can join up a tag ("<_img").
 function plain(markdown: string): string {
-  return markdown
+  const text = markdown
     .replace(/!\[[^[\]]*\]\([^()]*\)/g, "") // images
     .replace(/\[([^[\]]*)\]\([^()]*\)/g, "$1") // links → their text
-    .replace(/<[^<>]+>/g, "") // inline HTML
+    .replace(/(\*\*|__|\*|_|~~|`)/g, ""); // emphasis, code
+  return withoutTags(text)
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "") // headings, quotes, list markers
-    .replace(/(\*\*|__|\*|_|~~|`)/g, "") // emphasis, code
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Drops inline HTML tags, then every `<` that would open one: removing a tag
+ * can join up another ("<<b>script"). A `<` in running text ("< 80 °C") stays.
+ */
+function withoutTags(text: string): string {
+  const [first = "", ...parts] = text.split("<");
+  return parts
+    .reduce((kept, part) => {
+      const end = part.indexOf(">");
+      return kept + (end > 0 ? part.slice(end + 1) : `<${part}`);
+    }, first)
+    .replace(/<(?=[a-z/!?])/gi, "");
 }

@@ -33,6 +33,16 @@ describe("excerpt", () => {
     expect(excerpt("![only](x.png)")).toBeNull();
   });
 
+  it.each([
+    ["<scr<b>ipt>alert(1)</script> Suppe", "script>alert(1) Suppe"],
+    ["<_img src=x Suppe", "img src=x Suppe"],
+    ["Suppe <script", "Suppe script"],
+    ["<<b>script>Suppe", "script>Suppe"],
+    ["Unter < 80 °C garen", "Unter < 80 °C garen"],
+  ])("leaves no tag opening in %j", (input, expected) => {
+    expect(excerpt(input)).toBe(expected);
+  });
+
   it("uses headings only when there is nothing else", () => {
     expect(excerpt("# Nur ein Titel")).toBe("Nur ein Titel");
     expect(excerpt("### Schritt\nText")).toBe("Text");
